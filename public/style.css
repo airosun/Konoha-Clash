@@ -93,7 +93,7 @@ h2.sec { font-size: 22px; font-weight: 800; margin: 22px 0 10px; }
 #fx { position: fixed; inset: 0; z-index: 30; pointer-events: none; overflow: hidden; } #fx > * { position: absolute; }
 .sym svg { width: 100%; height: 100%; filter: drop-shadow(0 0 5px currentColor) drop-shadow(0 2px 2px #0009); } .ring { width: 90px; height: 90px; border: 6px solid currentColor; border-radius: 50%; } .spark { width: 9px; height: 9px; border-radius: 50%; }
 .cut { width: 120px; height: 7px; background: currentColor; clip-path: polygon(0 50%, 50% 0, 100% 50%, 50% 100%); filter: drop-shadow(0 0 4px currentColor); } .beam { height: 340px; background: linear-gradient(to top, currentColor, transparent); }
-.banner { height: 118px; display: grid; place-content: center; text-align: center; background: var(--gold); color: var(--ink); clip-path: polygon(0 16%, 100% 0, 100% 84%, 0 100%); } .banner b { font: 400 46px/1 PO, BC, sans-serif; } .banner span { font: 700 18px/1.2 BC, sans-serif; } .banner.last { background: var(--foe); color: #fff; }
+.banner { height: 118px; display: grid; place-content: center; text-align: center; background: var(--gold); color: var(--ink); clip-path: polygon(0 16%, 100% 0, 100% 84%, 0 100%); } .banner b { font: 400 46px/1 PO, BC, sans-serif; } .banner span { font: 700 18px/1.2 BC, sans-serif; }
 .num { font: 800 34px/1 BC, sans-serif; text-shadow: 0 0 3px var(--deep), 0 2px 0 var(--deep), 2px 0 0 var(--deep), -2px 0 0 var(--deep); } .num.hi { color: var(--good); } .num.lo { color: var(--bad); } .tossed { width: 92px; height: 118px; }
 .lane.lit .stage { animation: lit .9s; } @keyframes lit { 30% { filter: brightness(1.7); } }
 .sheet { position: fixed; inset: 0; background: #0d0805e0; z-index: 40; display: flex; align-items: flex-end; justify-content: center; } .sheet > div { background: var(--bg); width: min(560px, 100%); max-height: 88dvh; overflow: auto; padding: 18px 18px calc(20px + env(safe-area-inset-bottom)); border-radius: 12px 12px 0 0; } @media (min-width: 700px) { .sheet { align-items: center; } .sheet > div { border-radius: 12px; } }
@@ -172,3 +172,10 @@ body { font-size: 16px; }
 
 /* the Hidden Leaf logo on card backs, from the uploaded picture */
 .leaf { width: 74%; aspect-ratio: 1.17; position: relative; background: #fff3dc; -webkit-mask: url(img/Konohagakure.webp) center / contain no-repeat; mask: url(img/Konohagakure.webp) center / contain no-repeat; }
+
+/* the final turn: full-screen call, then a red turn label until the match ends */
+#fx > .finale { inset: 0; } .finale .dim { position: absolute; inset: 0; background: #0a0402c9; }
+.band { position: absolute; left: 0; right: 0; height: clamp(190px, 27vh, 250px); margin-top: calc(clamp(190px, 27vh, 250px) / -2); display: grid; place-content: center; gap: 8px; text-align: center; color: #fff; }
+.band > i { position: absolute; inset: 0; } .band .edge { background: var(--gold); clip-path: polygon(0 13%, 100% 0, 100% 87%, 0 100%); } .band .fill { background: #a01f16; clip-path: polygon(0 19%, 100% 6%, 100% 81%, 0 94%); }
+.band b { position: relative; font: 400 clamp(40px, 15.5vw, 128px)/1 PO, BC, sans-serif; text-shadow: 0 4px 0 #3d0805; white-space: nowrap; } .band span { position: relative; font: 700 clamp(18px, 5.4vw, 22px)/1.2 BC, sans-serif; }
+.turn.final { background: #a01f16; color: #fff; box-shadow: 0 0 0 2px var(--gold); }

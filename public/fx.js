@@ -112,15 +112,34 @@ function beam(p, color, d = 0) { const e = document.createElement('div'); e.clas
 // Big call at the start of a turn, across the middle of the board
 function turnBanner(v) {
   const b = document.querySelector('.lanes'); if (!b) return 0;
-  layer.querySelectorAll('.banner').forEach(e => e.remove());
-  const r = b.getBoundingClientRect(), e = document.createElement('div'), last = v.turn === v.last; e.className = 'banner' + (last ? ' last' : '');
+  layer.querySelectorAll('.banner, .finale').forEach(e => e.remove());
+  if (v.turn === v.last) return finalBanner(v, b.getBoundingClientRect());
+  const r = b.getBoundingClientRect(), e = document.createElement('div'); e.className = 'banner';
   e.style.cssText = `left:${r.left}px;width:${r.width}px`; e.style.top = r.top + r.height / 2 + 'px';
-  e.innerHTML = `<b>${last ? 'Final Turn' : `Turn ${v.turn}`}</b><span>${v.energy} Chakra. ${v.first ? 'You flip first.' : 'Your opponent flips first.'}</span>`;
+  e.innerHTML = `<b>Turn ${v.turn}</b><span>${v.energy} Chakra. ${v.first ? 'You flip first.' : 'Your opponent flips first.'}</span>`;
   layer.append(e);
   const T = (x, s = 1) => `translate(${x}, -50%) scaleY(${s})`;
   const a = e.animate(calm.matches ? [{ transform: T('0'), opacity: 1 }, { transform: T('0'), opacity: 1 }] : [{ transform: T('-60%', .4), opacity: 0 }, { transform: T('0'), opacity: 1, offset: .16 }, { transform: T('0'), opacity: 1, offset: .82 }, { transform: T('60%', .4), opacity: 0 }], { duration: 1500, easing: 'ease-out' });
   a.onfinish = a.oncancel = () => e.remove();
   return 1300;
+}
+// The last turn gets the whole screen: the board darkens, a red band crosses it and the words slam in.
+const FINAL_MS = 2600;
+function finalBanner(v, r) {
+  const e = document.createElement('div'); e.className = 'finale';
+  e.innerHTML = `<i class="dim"></i><div class="band" style="top:${r.top + r.height / 2}px"><i class="edge"></i><i class="fill"></i><b>Final Turn</b><span>${v.energy} Chakra. ${v.first ? 'You flip first.' : 'Your opponent flips first.'}</span></div>`;
+  layer.append(e);
+  const o = (k, d, x = {}) => ({ duration: d, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'both', ...x }), q = s => e.querySelector(s);
+  if (!calm.matches) {
+    q('.dim').animate([{ opacity: 0 }, { opacity: 1 }], o(0, 200));
+    q('.edge').animate([{ transform: 'translateX(-101%)' }, { transform: 'none' }], o(0, 260)); q('.fill').animate([{ transform: 'translateX(101%)' }, { transform: 'none' }], o(0, 260, { delay: 60 }));
+    q('b').animate([{ transform: 'scale(2.6)', opacity: 0 }, { transform: 'scale(.94)', opacity: 1, offset: .7 }, { transform: 'scale(1)', opacity: 1 }], o(0, 380, { delay: 260, easing: 'ease-in' }));
+    q('span').animate([{ opacity: 0 }, { opacity: 1 }], o(0, 220, { delay: 660 }));
+    q('.band').animate([0, -9, 7, -5, 3, 0].map(y => ({ translate: `0 ${y}px` })), { duration: 340, delay: 530 });
+  }
+  const a = e.animate([{ opacity: 1 }, { opacity: 1, offset: .88 }, { opacity: calm.matches ? 1 : 0 }], { duration: FINAL_MS });
+  a.onfinish = a.oncancel = () => e.remove();
+  return FINAL_MS - 200;
 }
 const snap = () => { const m = new Map(); document.querySelectorAll('.lanes [data-u]').forEach(e => m.set(+e.dataset.u, { r: e.getBoundingClientRect(), html: e.innerHTML })); return m; };
 

@@ -168,7 +168,7 @@ function battle() {
   const info = P ? esc(P.text) : st.sent || waiting ? `Waiting for ${esc(st.foe.name)}.` : st.foe.away ? `${esc(st.foe.name)} lost connection. Their seat is held for 5 minutes.` : st.foeSent ? `${esc(st.foe.name)} is ready.` : v.charge ? `Your next On Reveal card gets +${v.charge} Combat Power.` : v.first ? 'Your cards flip first this turn.' : `${esc(st.foe.name)}’s cards flip first this turn.`;
   const lines = logLines(), last = lines.filter(l => l.text).pop();
   const nPlay = plays().length, nMove = staged.length - nPlay, parts = [nPlay && `${nPlay} Card${nPlay > 1 ? 's' : ''}`, nMove && `${nMove} Move${nMove > 1 ? 's' : ''}`].filter(Boolean);
-  return `<div class="table"><div class="battle"><div class="bar"><div class="who"><b>${esc(st.foe.name)}</b><small>Hand ${v.foe.hand}, Deck ${v.foe.deck}</small></div><span class="turn">Turn ${v.turn} of ${v.last}</span><button class="iconBtn" data-act="help" aria-label="How to play">${ICON.help}</button><button class="iconBtn" data-act="flag" aria-label="Concede">${ICON.flag}</button></div>
+  return `<div class="table"><div class="battle"><div class="bar"><div class="who"><b>${esc(st.foe.name)}</b><small>Hand ${v.foe.hand}, Deck ${v.foe.deck}</small></div><span class="turn ${v.turn === v.last ? 'final' : ''}">${v.turn === v.last ? 'Final Turn' : `Turn ${v.turn} of ${v.last}`}</span><button class="iconBtn" data-act="help" aria-label="How to play">${ICON.help}</button><button class="iconBtn" data-act="flag" aria-label="Concede">${ICON.flag}</button></div>
   <div class="lanes">${lanes}</div><div class="info" aria-live="polite">${info}</div>
   <div class="hand">${hand.map(c => `<button class="hc ${!lock && c.cost > left ? 'no' : ''}" data-hand="${c.u}" aria-label="${esc(card[c.i].name)}, costs ${c.cost}, ${c.p} Combat Power">${cardHTML(c.i, { p: c.p, cost: c.cost })}</button>`).join('')}</div>
   <div class="foot"><span class="energy" aria-label="${left} Chakra">${ICON.chakra}${left}</span><button class="btn ${lock && !P ? '' : 'go'}" data-act="${P ? 'skip' : st.over ? 'result' : 'end'}" ${!P && !st.over && lock ? 'disabled' : ''}>${P ? 'Skip Ahead' : st.over ? 'See Result' : st.sent || waiting ? 'Turn Sent' : parts.length ? `End Turn (${parts.join(', ')})` : 'End Turn'}</button><span class="meta">${v.deck} in Deck<br><span id="clock"></span></span></div>
@@ -196,7 +196,7 @@ async function playSteps(steps, prev) {
   fast = false;
   for (const s of steps) {
     if (fast) break;
-    if (s.view.turn !== prev.turn) { playing = { ...s, hot: [], fx: null, kind: '', text: `Turn ${s.view.turn}` }; render(); callTurn(s.view); await nap(1300); if (fast) break; }
+    if (s.view.turn !== prev.turn) { playing = { ...s, hot: [], fx: null, kind: '', text: `Turn ${s.view.turn}` }; render(); callTurn(s.view); await nap(s.view.turn === s.view.last ? FINAL_MS - 200 : 1300); if (fast) break; }
     const info = $('.info'); if (info) info.textContent = s.text;
     await nap(fxBefore(s)); if (fast) break;
     const was = snap(); playing = s; render(); fxAfter(s, was, prev, cardFace); prev = s.view;
