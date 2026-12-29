@@ -10,7 +10,7 @@ const ICON = {
   bolt: I('<path d="M13 2L5 13.5h5.5L10 22l9-12.5h-6z" fill="currentColor"/>'), edit: I('<path d="M4 20l1-5L16 4l4 4L9 19z"/>', L), trash: I('<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>', L), plus: I('<path d="M12 5v14M5 12h14"/>', L),
 };
 // the leaf on the back of every card
-const LEAF = '<svg viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M33 33a5 5 0 1 0-5-5c0 8 14 10 18 2 4-10-6-20-18-18C14 14 8 28 14 40l-8 12 14-4c14 8 32-2 34-18l4-12"/></svg>';
+const LEAF = '<span class="leaf" aria-hidden="true"></span>';
 // one simple motif per location
 const STAGE_ART = {
   leaf: '<path d="M6 54V34l10-8 10 8v20zM26 54V24l12-10 12 10v30zM50 54V38l5-5 5 5v16z"/>',

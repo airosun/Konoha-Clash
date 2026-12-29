@@ -169,3 +169,6 @@ body { font-size: 16px; }
 .traits .team { width: 26px; height: 26px; } .teamList { list-style: none; padding: 0 !important; } .teamList li { display: flex; align-items: center; gap: 10px; } .teamList .team { width: 40px; height: 40px; padding: 5px; } .teamList .team.fill { padding: 0; } .teamList b { display: block; }
 @media (min-width: 700px) { .card .team { width: 28px; height: 28px; padding: 3px; } .card .team.fill { padding: 0; } }
 .card .team.wide, .traits .team.wide { padding: 1px; } .teamList .team.wide { padding: 2px; } .front .card .team.wide { padding: 3px; }
+
+/* the Hidden Leaf logo on card backs, from the uploaded picture */
+.leaf { width: 74%; aspect-ratio: 1.17; position: relative; background: #fff3dc; -webkit-mask: url(img/Konohagakure.webp) center / contain no-repeat; mask: url(img/Konohagakure.webp) center / contain no-repeat; }
