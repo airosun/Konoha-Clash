@@ -77,7 +77,7 @@ const CARDS = [
 
   C('shisui', 'Shisui', 'Move', 2, 2, 'Fire', 'Uchiha', 'move', 'Move: you can move this once. Substitution: the first time this would be destroyed, it moves to another location with +2 Combat Power instead.'),
   C('lee', 'Rock Lee', 'Move', 2, 2, null, 'Team Guy', 'transform', 'Transform: the first time this moves, become Gates Open Lee, with 6 Combat Power.'),
-  C('haku', 'Haku', 'Move', 2, 2, 'Water', null, 'reveal', 'On Reveal: move the last card you played at another location to here and give it +1 Combat Power.'),
+  C('haku', 'Haku', 'Move', 2, 2, 'Water', 'Mist', 'reveal', 'On Reveal: move the last card you played at another location to here and give it +1 Combat Power.'),
   C('minato', 'Minato', 'Move', 4, 5, 'Lightning', 'Hokage', 'move', 'Move: you can move this once each turn. When it moves, it gets +1 Combat Power.'),
   C('guy', 'Might Guy', 'Move', 5, 7, null, 'Team Guy', 'activate', 'Activate: move to another location and get +4 Combat Power.'),
   C('obito', 'Obito', 'Move', 5, 6, 'Fire', 'Uchiha', 'reveal', 'On Reveal: move your other cards here to other locations with room and give each +2 Combat Power.'),
