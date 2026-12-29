@@ -188,4 +188,7 @@ body { font-size: 16px; }
 .favRow { margin-top: 10px; } .page .stick { margin: 0 -4px; padding-left: 4px; padding-right: 4px; }
 
 /* an uploaded location picture fills the location, darkened so the text stays readable */
-.scene { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .stage .scene, .favRow .scene { filter: brightness(.42); } .stage:has(.scene) b, .stage:has(.scene) span { text-shadow: 0 1px 3px #000, 0 0 6px #000; }
+.scene { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; } .scene { object-position: var(--fp); transform: scale(var(--fz)); transform-origin: var(--fp); } .stage .scene, .favRow .scene { filter: brightness(.45); }
+@media (max-width: 699px) { .stage .scene { object-position: var(--sp); transform: scale(var(--sz)); transform-origin: var(--sp); } }
+.sceneBig { display: block; width: 100%; border-radius: 8px; margin: 4px 0 12px; } .stage:has(.scene) b, .stage:has(.scene) span { text-shadow: 0 1px 3px #000, 0 0 6px #000; }
+.stage.mission { box-shadow: none; } .stage.mission::after { content: ""; position: absolute; inset: 0; border: 3px solid #ffcf5a; pointer-events: none; }

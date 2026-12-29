@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Konoha Clash framing studio</title>
-<meta name="claude:search" content="A framing studio for the Konoha Clash card game. Pick a card, then drag, pinch or zoom its picture to set how it sits on the small card and on the full card, with live previews at the sizes the game uses. Changes save by themselves. Also known as a portrait studio or card art cropper.">
+<meta name="claude:search" content="A framing studio for the Konoha Clash card game. Pick a card or location, then drag, pinch or zoom its picture to set how it sits on the small card and on the full card, with live previews at the sizes the game uses. Changes save by themselves. Also known as a portrait studio or card art cropper.">
 <style>
 @font-face{font-family:PO;src:url(fonts/potta-one-latin-400-normal.woff2)}
 @font-face{font-family:BC;font-weight:700;src:url(fonts/barlow-condensed-latin-700-normal.woff2)}
@@ -42,6 +42,11 @@ header{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline;justify-con
 .nm{position:absolute;left:0;right:0;bottom:0;height:var(--strip);display:grid;place-items:center;font:700 calc(var(--strip)*.72)/1 BC,sans-serif;background:var(--deep);white-space:nowrap;overflow:hidden}
 .cost,.pow{position:absolute;top:0;min-width:calc(var(--strip)*1.3);height:calc(var(--strip)*1.36);padding:0 calc(var(--strip)*.28);display:grid;place-items:center;font:800 calc(var(--strip)*1.12)/1 BC,sans-serif}.cost{left:0;background:var(--gold);color:var(--ink);border-radius:0 0 6px 0}.pow{right:0;border-radius:0 0 0 6px}
 .r-academy{background:#4a4540}.r-genin{background:#33663a}.r-chunin{background:#2b5a94}.r-jonin{background:#6b3a8c}.r-kage{background:#a3251c}
+/* a location, copied from the game */
+.loc{position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;text-align:center;overflow:hidden;width:var(--w);height:var(--h);padding:0 5px;color:#fff;border-radius:4px;background:var(--deep)}
+.loc img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:brightness(.45)}.loc.plain img{filter:none}.loc.m{box-shadow:0 0 0 3px #ffcf5a}
+.loc b{position:relative;font:800 var(--t)/1 BC,sans-serif}.loc span{position:relative;font:500 calc(var(--t)*.7)/1.2 B,sans-serif}.loc b,.loc span{text-shadow:0 1px 3px #000,0 0 6px #000}
+#light{display:block;margin:10px auto 0}#light[hidden]{display:none}
 </style>
 <div class="wrap">
 <header><h1>Framing studio</h1><span id="save" role="status">Loading</span></header>
@@ -51,6 +56,7 @@ header{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline;justify-con
     <div class="seg"><button id="vs" aria-pressed="true">Small card</button><button id="vf" aria-pressed="false">Full card</button></div>
     <div id="stage"></div>
     <p class="hint">Drag to move. Pinch or scroll to zoom.</p>
+    <button id="light" hidden aria-pressed="false">Show Without Text</button>
     <div class="zoom"><button id="zo" aria-label="Zoom out">−</button><input id="z" type="range" min="0" max="1000" aria-label="Zoom"><button id="zi" aria-label="Zoom in">+</button></div>
     <div class="row"><button data-n="-1,0" aria-label="Nudge left"><svg class="ico" viewBox="0 0 24 24"><path d="M20 12H5M11 6l-6 6 6 6"/></svg></button><button data-n="1,0" aria-label="Nudge right"><svg class="ico" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button><button data-n="0,-1" aria-label="Nudge up"><svg class="ico" viewBox="0 0 24 24"><path d="M12 20V5M6 11l6-6 6 6"/></svg></button><button data-n="0,1" aria-label="Nudge down"><svg class="ico" viewBox="0 0 24 24"><path d="M12 4v15M6 13l6 6 6-6"/></svg></button></div>
     <div class="acts"><button id="undo">Undo</button><button id="reset">Back to original</button><button id="same">Copy to full card</button></div>
@@ -60,7 +66,7 @@ header{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline;justify-con
     <div class="done"><h2>Finished?</h2><p id="how">Your changes save here by themselves. Tell Claude in the chat that you're done, and it will put them in the game.</p><button id="copy">Copy all framing as text</button></div>
     <style>
     #chips{display:flex;gap:6px;overflow-x:auto;padding:4px 4px 8px;margin:22px -4px 6px}#chips button{flex:none;font-size:17px;min-height:42px;padding:4px 13px}#chips [aria-pressed=true]{background:var(--gold);color:var(--ink)}
-    #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(94px,1fr));gap:12px}#grid button{padding:0;background:none;border-radius:6px;position:relative;min-height:0}#grid .card{--w:100%;--h:auto;aspect-ratio:5/6.4;--strip:18px}#grid .on .card{box-shadow:0 0 0 4px var(--gold)}#grid .ed1::after{content:'Edited';position:absolute;left:0;right:0;bottom:18px;background:#160f0ae0;color:#ffd9ae;font:700 14px/1.4 BC,sans-serif;text-align:center}
+    #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(94px,1fr));gap:12px}#grid button{padding:0;background:none;border-radius:6px;position:relative;min-height:0}#grid .loc{--w:100%;--h:auto;aspect-ratio:5/6.4;--t:17px}#grid .on .loc{box-shadow:0 0 0 4px var(--gold)}#grid .card{--w:100%;--h:auto;aspect-ratio:5/6.4;--strip:18px}#grid .on .card{box-shadow:0 0 0 4px var(--gold)}#grid .ed1::after{content:'Edited';position:absolute;left:0;right:0;bottom:18px;background:#160f0ae0;color:#ffd9ae;font:700 14px/1.4 BC,sans-serif;text-align:center}
     </style>
     <div id="chips"></div><div id="grid"></div>
   </section>
@@ -69,44 +75,54 @@ header{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline;justify-con
 <script>{
 const $ = i => document.getElementById(i), NAT = { Fire: '#c2452b', Wind: '#34794d', Lightning: '#8c6810', Earth: '#8a6238', Water: '#2f6fae' };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const FILTERS = ['All', 'Edited', 'Destroy', 'Discard', 'Ongoing', 'On Reveal', 'Swarm', 'Weaken', 'Control', 'Ramp', 'Move', 'Transformations', 'Summons'];
-let cards = [], at = 0, view = 's', filter = 'All', db = null, edits = {}, undo = [], ratio = {};
+const FILTERS = ['All', 'Edited', 'Destroy', 'Discard', 'Ongoing', 'On Reveal', 'Swarm', 'Weaken', 'Control', 'Ramp', 'Move', 'Transformations', 'Summons', 'Locations'];
+let cards = [], at = 0, view = 's', filter = 'All', bare = false, db = null, edits = {}, undo = [], ratio = {};
 const saved = {}, queue = {}, busy = {}, touched = {};   // touched = changed here since the page opened, so a late load never overwrites it
 const cur = () => cards[at], good = f => f && ['s', 'f'].every(k => Array.isArray(f[k]) && f[k].length === 3 && f[k].every(Number.isFinite));
 const frame = c => edits[c.id] || c.frame;
-const css = f => `height:${f[2]}%;top:${f[1]}%;transform:translateX(-${f[0]}%)`;
+const css = (f, c) => c.stage ? `object-position:${f[0]}% ${f[1]}%;transform:scale(${f[2] / 100});transform-origin:${f[0]}% ${f[1]}%` : `height:${f[2]}%;top:${f[1]}%;transform:translateX(-${f[0]}%)`;
 const same = (a, b) => JSON.stringify([a.s, a.f]) === JSON.stringify([b.s, b.f]), edited = c => !same(frame(c), c.frame);
-function face(c, v, size) {
-  return `<span class="card ${/^[sz]clone$/.test(c.id) ? 'copy' : ''}" style="--c:${c.color || NAT[c.nature] || '#596273'};${size || ''}"><span class="art"><img data-id="${c.id}" data-v="${v}" src="img/${c.img}" alt="" draggable="false" style="${css(frame(c)[v])}"></span>${c.cost === null ? '' : `<span class="cost">${c.cost}</span>`}<span class="pow r-${c.rank}">${c.power}</span><span class="nm">${esc(v === 'f' ? c.name : c.short)}</span></span>`;
+function face(c, v, size, o = {}) {
+  if (c.stage) return `<span class="loc ${c.mission ? 'm' : ''} ${o.bare ? 'plain' : ''}" style="${size || ''}"><img data-id="${c.id}" data-v="${v}" src="img/${c.img}" alt="" draggable="false" style="${css(frame(c)[v], c)}">${o.bare ? '' : `<b>${esc(c.name)}</b>${o.short ? '' : `<span>${esc(c.text)}</span>`}`}</span>`;
+  return `<span class="card ${/^[sz]clone$/.test(c.id) ? 'copy' : ''}" style="--c:${c.color || NAT[c.nature] || '#596273'};${size || ''}"><span class="art"><img data-id="${c.id}" data-v="${v}" src="img/${c.img}" alt="" draggable="false" style="${css(frame(c)[v], c)}"></span>${c.cost === null ? '' : `<span class="cost">${c.cost}</span>`}<span class="pow r-${c.rank}">${c.power}</span><span class="nm">${esc(v === 'f' ? c.name : c.short)}</span></span>`;
 }
 const size = (w, h, s) => `--w:${w}px;--h:${h}px;--strip:${s}px`;
+const box2 = (w, h, t) => `--w:${w}px;--h:${h}px;--t:${t}px`, PRE2 = [['s', 'On a phone', 118, 156, 17], ['f', 'On a computer', 238, 160, 21], ['f', 'In the deck builder', 116, 84, 18, 1]];
 const PRE = [['s', 'Cards and hand', 110, 141, 18], ['s', 'Board on a phone', 78, 98, 17], ['s', 'Board on a computer', 172, 125, 21], ['f', 'Full card', 170, 238, 26]];
 
 function drawEditor() {
   const c = cur(), v = view; $('name').textContent = c.name; $('pos').textContent = `${at + 1} of ${cards.length}, ${c.style || c.kind}`;
   $('vs').setAttribute('aria-pressed', v === 's'); $('vf').setAttribute('aria-pressed', v === 'f');
-  $('same').textContent = v === 's' ? 'Copy to full card' : 'Copy to small card';
-  $('stage').innerHTML = face(c, v, v === 's' ? size(250, 320, 41) : size(250, 350, 39));
-  $('previews').innerHTML = PRE.map(p => `<figure>${face(c, p[0], size(p[2], p[3], p[4]))}<figcaption>${p[1]}</figcaption></figure>`).join(''); knobs();
+  const names = c.stage ? ['On a phone', 'On a computer'] : ['Small card', 'Full card']; $('vs').textContent = names[0]; $('vf').textContent = names[1];
+  $('same').textContent = `Copy to ${c.stage ? (v === 's' ? 'computer' : 'phone') : v === 's' ? 'full card' : 'small card'}`; $('light').hidden = !c.stage; $('light').textContent = bare ? 'Show With Text' : 'Show Without Text';
+  $('stage').innerHTML = c.stage ? face(c, v, v === 's' ? box2(236, 312, 34) : `--w:100%;--h:auto;aspect-ratio:238/160;--t:30px`, { bare }) : face(c, v, v === 's' ? size(250, 320, 41) : size(250, 350, 39));
+  $('previews').innerHTML = c.stage ? PRE2.map(p => `<figure>${face(c, p[0], box2(p[2], p[3], p[4]), { short: p[5] })}<figcaption>${p[1]}</figcaption></figure>`).join('') : PRE.map(p => `<figure>${face(c, p[0], size(p[2], p[3], p[4]))}<figcaption>${p[1]}</figcaption></figure>`).join(''); knobs();
 }
-const Z = [20, 700], toKnob = z => Math.round(1000 * Math.log(z / Z[0]) / Math.log(Z[1] / Z[0])), fromKnob = k => Z[0] * (Z[1] / Z[0]) ** (k / 1000);
+const range = () => cur().stage ? [100, 500] : [20, 700], toKnob = z => { const Z = range(); return Math.round(1000 * Math.log(z / Z[0]) / Math.log(Z[1] / Z[0])); }, fromKnob = k => { const Z = range(); return Z[0] * (Z[1] / Z[0]) ** (k / 1000); };
 function knobs() { const c = cur(); $('z').value = toKnob(frame(c)[view][2]); $('undo').disabled = !undo.length; $('reset').disabled = !edited(c); }
 function drawGrid() {
   $('chips').innerHTML = FILTERS.map(f => `<button data-f="${f}" aria-pressed="${f === filter}">${f}</button>`).join('');
   const l = cards.filter(c => filter === 'All' || (filter === 'Edited' ? edited(c) : c.style === filter && c.kind === 'Cards' || c.kind === filter));
-  $('grid').innerHTML = l.map(c => `<button data-id="${c.id}" class="${c === cur() ? 'on' : ''} ${edited(c) ? 'ed1' : ''}" aria-label="${esc(c.name)}">${face(c, 's').replace('<img ', '<img loading="lazy" ')}</button>`).join('') || '<p style="grid-column:1/-1">No cards have been edited yet.</p>';
+  $('grid').innerHTML = l.map(c => `<button data-id="${c.id}" class="${c === cur() ? 'on' : ''} ${edited(c) ? 'ed1' : ''}" aria-label="${esc(c.name)}">${face(c, 's', '', { short: 1 }).replace('<img ', '<img loading="lazy" ')}</button>`).join('') || '<p style="grid-column:1/-1">No cards have been edited yet.</p>';
 }
 function paint(c) {   // move pictures in place, without redrawing anything
-  document.querySelectorAll(`img[data-id="${c.id}"]`).forEach(e => { e.style.cssText = css(frame(c)[e.dataset.v]); });
+  document.querySelectorAll(`img[data-id="${c.id}"]`).forEach(e => { e.style.cssText = css(frame(c)[e.dataset.v], c); });
   const b = document.querySelector(`#grid button[data-id="${c.id}"]`); if (b) b.classList.toggle('ed1', edited(c)); if (c === cur()) knobs();
 }
 const r1 = n => Math.round(n * 10) / 10, clamp = (n, a, b) => Math.min(b, Math.max(a, n));
 function mark() { const c = cur(), f = frame(c); undo.push([c.id, f]); if (undo.length > 100) undo.shift(); }
 function put(c, f) { edits[c.id] = f; touched[c.id] = 1; paint(c); save(c.id); }
-function set(x, y, z) { const c = cur(); z = clamp(z, ...Z); put(c, { ...frame(c), [view]: [r1(clamp(x, 0, 100)), r1(clamp(y, 15 - z, 85)), r1(z)] }); }
-function zoomTo(z) { const [x, y, o] = frame(cur())[view]; z = clamp(z, ...Z); set(x, 50 - (50 - y) / o * z, z); }   // keeps the middle of the window still
+function set(x, y, z) { const c = cur(); z = clamp(z, ...range()); put(c, { ...frame(c), [view]: [r1(clamp(x, 0, 100)), r1(c.stage ? clamp(y, 0, 100) : clamp(y, 15 - z, 85)), r1(z)] }); }
+// a location's picture always covers it: how far the picture sticks out past the window, in window widths and heights
+function slack(z) { const e = $('stage').querySelector('.loc'), i = e.querySelector('img'), w = e.clientWidth, h = e.clientHeight, k = Math.max(w / i.naturalWidth, h / i.naturalHeight) * z / 100; return { w, h, x: i.naturalWidth * k - w, y: i.naturalHeight * k - h }; }
+function zoomTo(z) {
+  const [x, y, o] = frame(cur())[view]; z = clamp(z, ...range());
+  if (cur().stage) { const a = slack(o), b = slack(z), go = (p, s, t, n) => t < .5 ? p : ((p / 100 * s + n / 2) / (s + n) * (t + n) - n / 2) / t * 100; return set(go(x, a.x, b.x, a.w), go(y, a.y, b.y, a.h), z); }
+  set(x, 50 - (50 - y) / o * z, z); }   // keeps the middle of the window still
 function box() { const e = $('stage').querySelector('.art'), i = e.querySelector('img'), r = e.getBoundingClientRect(); return { h: r.height, a: i.naturalWidth / i.naturalHeight || .6 }; }
-function shift(dx, dy) { const [x, y, z] = frame(cur())[view], b = box(); set(x - dx / (b.h * z / 100 * b.a) * 100, y + dy / b.h * 100, z); }
+function shift(dx, dy) {
+  const [x, y, z] = frame(cur())[view]; if (cur().stage) { const s = slack(z); return set(s.x > .5 ? x - dx / s.x * 100 : x, s.y > .5 ? y - dy / s.y * 100 : y, z); }
+  const b = box(); set(x - dx / (b.h * z / 100 * b.a) * 100, y + dy / b.h * 100, z); }
 
 // ---- saving: one document per card, one write at a time
 const say = t => { $('save').textContent = t; };
@@ -134,6 +150,7 @@ async function connect() {
 function open(i, scroll) { at = (i + cards.length) % cards.length; drawEditor(); document.querySelectorAll('#grid button').forEach(b => b.classList.toggle('on', b.dataset.id === cur().id)); if (scroll && innerWidth < 860) scrollTo({ top: 0, behavior: 'smooth' }); }
 $('prev').onclick = () => open(at - 1); $('next').onclick = () => open(at + 1);
 $('vs').onclick = () => { view = 's'; drawEditor(); }; $('vf').onclick = () => { view = 'f'; drawEditor(); };
+$('light').onclick = () => { bare = !bare; $('light').setAttribute('aria-pressed', bare); drawEditor(); };
 $('zo').onclick = () => { mark(); zoomTo(frame(cur())[view][2] / 1.06); }; $('zi').onclick = () => { mark(); zoomTo(frame(cur())[view][2] * 1.06); };
 $('z').onpointerdown = mark; $('z').onkeydown = e => { if (/Arrow|Page|Home|End/.test(e.key)) mark(); }; $('z').oninput = e => zoomTo(fromKnob(+e.target.value));
 document.querySelector('.row').onclick = e => { const b = e.target.closest('button'); if (!b) return; const [x, y] = b.dataset.n.split(',').map(Number); mark(); shift(x * 3, y * 3); };

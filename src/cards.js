@@ -6,12 +6,12 @@ const RULES = { places: 3, deckSize: 12, openingHand: 3, handLimit: 7, slots: 4,
 const RANKS = [{ id: 'kage', name: 'Kage', min: 10 }, { id: 'jonin', name: 'Jonin', min: 7 }, { id: 'chunin', name: 'Chunin', min: 4 }, { id: 'genin', name: 'Genin', min: 2 }, { id: 'academy', name: 'Academy Student', min: -99 }];
 // Chakra natures and their card colours. To add one: add a line here, then upload its symbol to public/img under the same name (yin.png for Yin).
 const NATURES = { Fire: '#c2452b', Wind: '#34794d', Lightning: '#8c6810', Earth: '#8a6238', Water: '#2f6fae' };
-// Team symbols: the picture in public/img for each team, without its ending. fill = the picture is already round, so it fills the badge. wide = a wide picture that needs less space around it. also = another file name that wins if it's there.
+// Team symbols: the picture in public/img for each team, without its ending. fill = the picture is already round, so it fills the badge. wide = a wide picture that needs less space around it.
 const TEAMS = {
   'Team 7': { art: 'team-7' }, 'Team 8': { art: 'team-8' }, 'Team 10': { art: 'team-10' }, 'Team Guy': { art: 'team-guy' },
   Hyuga: { art: 'Byakugan', fill: 1 }, Uchiha: { art: 'Uchiha' }, Hokage: { art: 'Konohagakure' }, Sannin: { art: 'sannin' },
   'Sand Siblings': { art: 'Sunagakure' }, 'Sound Five': { art: 'Sound Five', fill: 1 }, Cloud: { art: 'Kumogakure', wide: 1 },
-  Mist: { art: 'team-mist', also: 'Kirigakure' }, Stone: { art: 'team-stone', also: 'Iwagakure' }, Taka: { art: 'team-taka', also: 'Taka' },
+  Mist: { art: 'Kirigakure' }, Stone: { art: 'Iwagakure' }, Taka: { art: 'team-taka', wide: 1 },
   'Itachi and Kisame': { art: 'Akatsuki', wide: 1 }, 'Hidan and Kakuzu': { art: 'Akatsuki', wide: 1 }, 'Sasori and Deidara': { art: 'Akatsuki', wide: 1 }, 'Pain and Konan': { art: 'Akatsuki', wide: 1 },
 };
 const TEAM_BONUS = [0, 0, 1, 2, 2];   // by number of different teammates at one location
@@ -179,13 +179,14 @@ function art() {
   for (const f of require('fs').readdirSync(require('path').join(__dirname, '../public/img'))) { const m = f.match(/^(.+)\.(png|webp|jpe?g|svg)$/i); if (!m) continue; const k = key(m[1]); if (!files[k] || rank(f) > rank(files[k])) files[k] = f; }
   for (const c of [...CARDS, ...FORMS, ...TOKENS]) { const o = [files[key(c.name)], files[c.id]].filter(Boolean).sort((a, b) => rank(b) - rank(a)); out[c.id] = o[0] || 'missing.svg'; }
   const natures = {}; for (const n of Object.keys(NATURES)) if (files[key(n)]) natures[n] = files[key(n)];
-  const teams = {}; for (const [n, t] of Object.entries(TEAMS)) { const f = files[key(t.also || '')] || files[key(t.art)]; if (f) teams[n] = f; }
+  const teams = {}; for (const [n, t] of Object.entries(TEAMS)) if (files[key(t.art)]) teams[n] = files[key(t.art)];
   const stages = {}; for (const s of STAGES) if (files[key(s.name)]) stages[s.id] = files[key(s.name)];   // a picture named after the location replaces the drawn symbol
   return { cards: out, natures, teams, stages };
 }
 
 // How each picture sits on its card, set in the framing studio. s = small card, f = full card.
 // [x, y, zoom]: the point across the picture that sits in the middle (%), the picture's top edge (% of the window's height), and its height (% of the window's height).
+// Locations use stage-<id>, with s = on a phone and f = on a computer: [x, y, zoom], where the picture always covers the location, x and y (%) say which part shows, and 100 is no zoom.
 const FRAMES = require('./frames.json');
 
 // what follows a colon starts with a capital: "On Reveal: Destroy..."

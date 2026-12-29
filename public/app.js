@@ -126,7 +126,8 @@ function decksPage() {
 const groups = ['All', 'Destroy', 'Discard', 'Ongoing', 'On Reveal', 'Swarm', 'Weaken', 'Control', 'Ramp', 'Move'];
 const filters = () => `<div class="filters">${groups.map(g => `<button class="chip ${filter === g ? 'on' : ''}" data-filter="${g}">${g}</button>`).join('')}</div>`;
 const pool = () => D.cards.filter(c => filter === 'All' || c.style === filter).sort((a, b) => a.no - b.no);   // roster order
-const favArt = s => s.img ? `<img class="scene" src="img/${encodeURI(s.img)}" alt="" draggable="false">` : `<svg viewBox="0 0 64 64" aria-hidden="true">${STAGE_ART[s.id] || ''}</svg>`;   // an uploaded picture, or the drawn symbol
+const sceneCSS = (s, k) => { const [x, y, z] = (D.frames['stage-' + s.id] || { [k]: [50, 50, 100] })[k]; return `--${k}p:${x}% ${y}%;--${k}z:${z / 100};`; };
+const favArt = s => s.img ? `<img class="scene" src="img/${encodeURI(s.img)}" alt="" draggable="false" style="${sceneCSS(s, 's')}${sceneCSS(s, 'f')}">` : `<svg viewBox="0 0 64 64" aria-hidden="true">${STAGE_ART[s.id] || ''}</svg>`;   // an uploaded picture, or the drawn symbol
 function placeSheet() {
   const row = s => { const on = edit.places.includes(s.id); return `<button class="favPick ${on ? 'on' : ''}" data-fav="${s.id}" aria-pressed="${on}"><span class="fav" style="--a:${s.a};--b:${s.b}">${favArt(s)}</span><span><b>${s.name}</b>${s.text}</span></button>`; };
   const box = $('#sheet > div'), at = box && box.querySelector('.favPick') ? box.scrollTop : 0, act = document.activeElement && document.activeElement.dataset.fav;
@@ -310,7 +311,7 @@ document.addEventListener('click', e => {
     return cardPop(d.look, { p: c.p, muted: c.m, mask: c.k, fog: !own && v.stages[k].fog }, acts, b);
   }
   if (d.use) return use(+d.use, d.how, d.to === undefined ? undefined : +d.to);
-  if (d.stage) { const s = stage[d.stage]; return sheet(head(s.name) + `<p>${s.text}</p>${s.tier === 'mission' ? '<p class="hint">If the mission is tied, higher total Combat Power wins.</p>' : ''}`); }
+  if (d.stage) { const s = stage[d.stage]; return sheet(head(s.name) + (s.img ? `<img class="sceneBig" src="img/${encodeURI(s.img)}" alt="">` : '') + `<p>${s.text}</p>${s.tier === 'mission' ? '<p class="hint">If the mission is tied, higher total Combat Power wins.</p>' : ''}`); }
   if (d.toggle) return toggle(d.toggle);
   if (d.fav) return favourite(d.fav);
   if (d.card) return cardPop(d.card, {}, page === 'edit' && !st ? `<button class="btn go" data-toggle="${d.card}">${edit.cards.includes(d.card) ? 'Take Out' : 'Add to Bingo Book'}</button>` : '', b);

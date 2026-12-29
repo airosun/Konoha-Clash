@@ -43,7 +43,7 @@ Drop files in `public/img` (png, webp, jpg or svg) named after the card, for exa
 
 Chakra nature symbols work the same way: `fire.webp`, `wind.webp` and so on. To add a nature, add it to `NATURES` in `src/cards.js` and upload a picture with the same name.
 
-Location pictures: upload one named after the location (`Hidden Leaf Village.webp`) and it replaces the drawn symbol. Wide pictures around 800 pixels across work best.
+Location pictures: upload one named after the location (`Hidden Leaf Village.webp`) and it replaces the drawn symbol. Wide pictures around 1000 pixels across work best. Their framing is in the studio too, with one setting for phones and one for computers.
 
 Team symbols are set in `TEAMS` in `src/cards.js`, which names the picture each team uses.
 
