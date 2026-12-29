@@ -115,7 +115,7 @@ function turnBanner(v) {
   layer.querySelectorAll('.banner').forEach(e => e.remove());
   const r = b.getBoundingClientRect(), e = document.createElement('div'), last = v.turn === v.last; e.className = 'banner' + (last ? ' last' : '');
   e.style.cssText = `left:${r.left}px;width:${r.width}px`; e.style.top = r.top + r.height / 2 + 'px';
-  e.innerHTML = `<b>${last ? 'Final turn' : `Turn ${v.turn}`}</b><span>${v.energy} Chakra. ${v.first ? 'You flip first.' : 'Your opponent flips first.'}</span>`;
+  e.innerHTML = `<b>${last ? 'Final Turn' : `Turn ${v.turn}`}</b><span>${v.energy} Chakra. ${v.first ? 'You flip first.' : 'Your opponent flips first.'}</span>`;
   layer.append(e);
   const T = (x, s = 1) => `translate(${x}, -50%) scaleY(${s})`;
   const a = e.animate(calm.matches ? [{ transform: T('0'), opacity: 1 }, { transform: T('0'), opacity: 1 }] : [{ transform: T('-60%', .4), opacity: 0 }, { transform: T('0'), opacity: 1, offset: .16 }, { transform: T('0'), opacity: 1, offset: .82 }, { transform: T('60%', .4), opacity: 0 }], { duration: 1500, easing: 'ease-out' });

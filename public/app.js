@@ -14,7 +14,7 @@ function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('o
 function go(p) { page = p; render(); scrollTo(0, 0); }
 
 // ---------- card markup ----------
-const NATURE = { Fire: '#c2452b', Wind: '#3f8f5c', Lightning: '#b8891a', Earth: '#8a6238', Water: '#2f6fae' }, NONE = '#596273';
+const NATURE = { Fire: '#c2452b', Wind: '#34794d', Lightning: '#8c6810', Earth: '#8a6238', Water: '#2f6fae' }, NONE = '#596273';
 const rankOf = p => D.ranks.find(r => p >= r.min);
 const nameOf = id => card[id].short || card[id].name;
 // a card's picture, framed the way it was set in the framing studio
@@ -25,7 +25,7 @@ function cardHTML(id, o = {}) {
     (o.cost !== undefined && o.cost !== null ? `<span class="cost">${o.cost}</span>` : '') + (o.muted ? `<span class="mut">${ICON.close}</span>` : '') + (o.mask ? `<span class="eye">${ICON.eye}</span>` : '') + (o.can ? `<span class="can">${o.can === 'mv' ? ICON.move : ICON.act}</span>` : '') + (o.tag ? `<span class="tag">${o.tag}</span>` : '') +
     `<span class="pow r-${rankOf(p).id} ${diff > 0 ? 'hi' : diff < 0 ? 'lo' : ''}">${p}</span>${d.nature ? `<span class="nat">${NAT[d.nature]}</span>` : ''}<span class="nm">${esc(nameOf(id))}</span></div>`;
 }
-const textOf = id => card[id].text || (card[id].form ? 'A transformed card. No other Jutsu.' : card[id].token ? 'An extra card with no Jutsu.' : 'No Jutsu, just strength.');
+const textOf = id => card[id].text || (card[id].form ? 'A transformed card. No other Jutsu.' : card[id].token ? 'An Extra Card with no Jutsu.' : 'No Jutsu, just strength.');
 function sheet(html) { const e = $('#sheet'); e.classList.remove('pop'); popCard = null; e.innerHTML = `<div role="dialog" aria-modal="true">${html}</div>`; e.hidden = false; const b = e.querySelector('button'); if (b) b.focus(); }
 const closeSheet = () => { $('#sheet').hidden = true; $('#sheet').classList.remove('pop'); popCard = null; };
 const head = t => `<div class="sheetTop"><h2>${t}</h2><button class="iconBtn" data-act="close" aria-label="Close">${ICON.close}</button></div>`;
@@ -33,7 +33,7 @@ const head = t => `<div class="sheetTop"><h2>${t}</h2><button class="iconBtn" da
 function cardPop(id, o = {}, actions = '', from = null) {
   const d = card[id], e = $('#sheet'), p = o.p ?? d.power, kw = { reveal: 'On Reveal', ongoing: 'Ongoing', destroyed: 'When Destroyed', activate: id === 'itachi' ? 'Genjutsu and Activate' : 'Activate', end: 'End of Turn', transform: 'Transform', genjutsu: 'Genjutsu', move: 'Move' }[d.kw];
   const notes = [o.mask && `Your opponent sees this as ${esc(card[o.mask].name)}.`, o.muted && 'Its Jutsu has been switched off.', o.fog && 'Genjutsu here: this Combat Power may be false.', p !== d.power && `Printed Combat Power is ${d.power}.`].filter(Boolean);
-  const facts = [d.token ? 'Extra card' : null, d.cost !== null ? `Cost ${o.cost ?? d.cost}` : null, `Combat Power ${p}`, rankOf(p).name].filter(Boolean);
+  const facts = [d.token ? 'Extra Card' : null, d.cost !== null ? `Cost ${o.cost ?? d.cost}` : null, `Combat Power ${p}`, rankOf(p).name].filter(Boolean);
   e.innerHTML = `<div role="dialog" aria-modal="true" aria-label="${esc(d.name)}"><button class="flipper" data-act="turn" aria-label="Flip the card"><span class="face front">${cardHTML(id, { full: 1, p, muted: o.muted, cost: o.cost ?? d.cost })}</span>
     <span class="face rear" style="--c:${d.color || NATURE[d.nature] || NONE}"><span class="rearTop"><b>${esc(d.name)}</b>${facts.map(f => `<i>${f}</i>`).join('')}</span>${d.jutsu ? `<span class="jn">${esc(d.jutsu)}</span>` : ''}${kw ? `<span class="kw">${kw}</span>` : ''}<span class="txt">${esc(textOf(id).replace(/^(On Reveal|Ongoing|When Destroyed|End of Turn|Transform|Activate|Move|Genjutsu): /, '').replace(/^./, c => c.toUpperCase()))}</span>${notes.map(n => `<span class="note">${n}</span>`).join('')}<span class="traits">${d.nature ? `<i>${NAT[d.nature]}${d.nature}</i>` : ''}${d.team ? `<i>${ICON.team}${esc(d.team)}</i>` : ''}</span><img src="img/${D.art[id]}" alt=""></span></button>
     <div class="btns">${actions}<button class="btn" data-act="close">Close</button></div></div>`;
@@ -46,22 +46,22 @@ function cardPop(id, o = {}, actions = '', from = null) {
 }
 function help() {
   const list = k => D.stages.filter(x => x.tier === k).map(x => `<li><b>${x.name}:</b> ${x.text.replace('Mission: ', '').replace(/^./, c => c.toUpperCase())}</li>`).join('');
-  sheet(head('How to play') + `<ul><li><b>Hold two of the three locations after turn 6.</b> The higher total Combat Power holds a location, unless it’s a mission. If locations are tied, total Combat Power across the board decides.</li><li>You get 1 Chakra on turn 1, 2 on turn 2, up to 6. Most unspent Chakra is lost.</li><li>Both players choose at once. Cards flip after you both end the turn, and whoever is winning flips first.</li><li>Each side of a location holds 4 cards.</li><li>Drag a card to a location, or tap it to read it and choose where to play it. You can take it back until you end your turn.</li><li>Cards with a glowing corner can move or activate this turn. Tap one to use it. Moves happen before any cards flip.</li></ul>
-  <h3>Jutsu</h3><ul><li><b>On Reveal</b> happens once, when the card flips.</li><li><b>Ongoing</b> is active while the card is in play.</li><li><b>Activate</b> is used once, on any turn after the card is played.</li><li><b>End of Turn</b> repeats every turn.</li><li><b>Transform</b> turns a card into a stronger form for good.</li><li><b>Genjutsu</b> shows your opponent something false. The real Combat Power always counts.</li><li><b>Extra cards</b> are clones, summons and other cards that didn’t start in a bingo book. A Wood Wall never counts as your own card.</li></ul>
-  <h3>Teams</h3><p>Two teammates at one location get +1 Combat Power each. Three or more get +2 each. Versions of the same character count as one teammate, and extra cards don’t count.</p>
+  sheet(head('How to Play') + `<ul><li><b>Hold two of the three locations after turn 6.</b> The higher total Combat Power holds a location, unless it’s a mission. If locations are tied, total Combat Power across the board decides.</li><li>You get 1 Chakra on turn 1, 2 on turn 2, up to 6. Most unspent Chakra is lost.</li><li>Both players choose at once. Cards flip after you both end the turn, and whoever is winning flips first.</li><li>Each side of a location holds 4 cards.</li><li>Drag a card to a location, or tap it to read it and choose where to play it. You can take it back until you end your turn.</li><li>Cards with a glowing corner can move or activate this turn. Tap one to use it. Moves happen before any cards flip.</li></ul>
+  <h3>Jutsu</h3><ul><li><b>On Reveal</b> happens once, when the card flips.</li><li><b>Ongoing</b> is active while the card is in play.</li><li><b>Activate</b> is used once, on any turn after the card is played.</li><li><b>End of Turn</b> repeats every turn.</li><li><b>Transform</b> turns a card into a stronger form for good.</li><li><b>Genjutsu</b> shows your opponent something false. The real Combat Power always counts.</li><li><b>Extra Cards</b> are clones, summons and other cards that didn’t start in a Bingo Book. A Wood Wall never counts as your own card.</li></ul>
+  <h3>Teams</h3><p>Two teammates at one location get +1 Combat Power each. Three or more get +2 each. Versions of the same character count as one teammate, and Extra Cards don’t count.</p>
   <h3>Ninja Rank</h3><ul class="ranks">${D.ranks.slice().reverse().map((x, i, a) => `<li><span class="pow r-${x.id}">${i ? x.min : 1}</span>${x.name}, ${i === a.length - 1 ? `${x.min} or more` : i ? `${x.min} to ${a[i + 1].min - 1}` : '1 or less'}</li>`).join('')}</ul>
-  <h3>Chakra natures</h3><p class="natures">${Object.keys(NAT).map(k => `<i style="--c:${NATURE[k]}">${NAT[k]}${k}</i>`).join('')}</p>
+  <h3>Chakra Natures</h3><p class="natures">${Object.keys(NAT).map(k => `<i style="--c:${NATURE[k]}">${NAT[k]}${k}</i>`).join('')}</p>
   <h3>Locations</h3><ul>${list('place')}</ul><h3>Missions</h3><p>These have their own way to win. Ties go to higher total Combat Power, and a match has one mission at most.</p><ul>${list('mission')}</ul>`);
 }
 
 // ---------- menu pages ----------
 function home() {
   return `<div class="home"><div class="title"><h1>Konoha<br>Clash</h1><p>Hold two of three locations. Six turns, and both players choose at once.</p></div>
-  <div class="nameRow"><label for="name">Your name</label><input id="name" maxlength="14" autocomplete="off" placeholder="Player" value="${esc(store.get('name', ''))}"></div>
+  <div class="nameRow"><label for="name">Your Name</label><input id="name" maxlength="14" autocomplete="off" placeholder="Player" value="${esc(store.get('name', ''))}"></div>
   ${acctLine('home')}
-  <nav class="menu"><button class="tile tCpu" data-go="cpu"><b>Play the CPU</b><span>Test a bingo book right away</span><img src="img/${D.art.narutok}" alt=""></button>
-  <button class="tile tRoom" data-go="room"><b>Play a friend</b><span>Share a 4-letter room code</span><img src="img/${D.art.sasuke}" alt=""></button>
-  <button class="tile tDeck" data-go="decks"><b>Cards and bingo books</b><span>See all ${D.cards.length} cards, build your own 12</span><img src="img/${D.art.kakashi}" alt=""></button></nav></div>`;
+  <nav class="menu"><button class="tile tCpu" data-go="cpu"><b>Play the CPU</b><span>Test a Bingo Book right away</span><img src="img/${D.art.narutok}" alt=""></button>
+  <button class="tile tRoom" data-go="room"><b>Play a Friend</b><span>Share a 4-letter room code</span><img src="img/${D.art.sasuke}" alt=""></button>
+  <button class="tile tDeck" data-go="decks"><b>Cards and Bingo Books</b><span>See all ${D.cards.length} cards, build your own 12</span><img src="img/${D.art.kakashi}" alt=""></button></nav></div>`;
 }
 // ---------- accounts ----------
 // Signed out: decks live in this browser. Signed in: they live in the account, and any built here beforehand move over.
@@ -71,7 +71,7 @@ async function api(path, method = 'GET', body) {
   if (!r.ok) { if (r.status === 401 && acct.user) { acct.user = null; myDecks = tidy(store.get('decks', [])); render(); } throw new Error(j.error || 'That didn’t work. Try again.'); }
   return j;
 }
-const tidy = l => (Array.isArray(l) ? l : []).filter(d => d && Array.isArray(d.cards)).map(d => ({ id: String(d.id), name: String(d.name || 'My bingo book'), cards: d.cards.filter(c => card[c]) }));
+const tidy = l => (Array.isArray(l) ? l : []).filter(d => d && Array.isArray(d.cards)).map(d => ({ id: String(d.id), name: String(d.name || 'My Bingo Book'), cards: d.cards.filter(c => card[c]) }));
 async function signedIn(user, decks) {
   const mine = tidy(store.get('decks', [])), left = []; acct.user = user; myDecks = tidy(decks);
   for (const d of mine) { try { await api('/api/account/decks/' + encodeURIComponent(d.id), 'PUT', d); myDecks = myDecks.filter(x => x.id !== d.id).concat(d); } catch { left.push(d); } }
@@ -85,18 +85,18 @@ async function putDeck(d) {
   if (!acct.user) store.set('decks', myDecks);
 }
 async function dropDeck(id) { if (acct.user) await api('/api/account/decks/' + encodeURIComponent(id), 'DELETE'); myDecks = myDecks.filter(x => x.id !== id); if (!acct.user) store.set('decks', myDecks); }
-const acctLine = where => !acct.on ? '' : `<div class="acct ${where}Acct">${acct.user ? `<span>Signed in as <b>${esc(acct.user.name)}</b></span><button class="btn" data-act="logout">Sign out</button>` : `<span>${where === 'home' ? 'Keep your bingo books on any device.' : 'Bingo books you build are only saved in this browser.'}</span><button class="btn" data-act="signin">Sign in</button>`}</div>`;
+const acctLine = where => !acct.on ? '' : `<div class="acct ${where}Acct">${acct.user ? `<span>Signed in as <b>${esc(acct.user.name)}</b></span><button class="btn" data-act="logout">Sign Out</button>` : `<span>${where === 'home' ? 'Keep your Bingo Books on any device.' : 'Bingo Books you build are only saved in this browser.'}</span><button class="btn" data-act="signin">Sign In</button>`}</div>`;
 function acctSheet(isNew) {
-  sheet(head(isNew ? 'Create an account' : 'Sign in') + `<form id="acctForm" data-new="${isNew ? 1 : ''}"><label for="acName">Name</label><input id="acName" name="username" maxlength="14" autocomplete="username" autocapitalize="off" spellcheck="false" required>
+  sheet(head(isNew ? 'Create an Account' : 'Sign In') + `<form id="acctForm" data-new="${isNew ? 1 : ''}"><label for="acName">Name</label><input id="acName" name="username" maxlength="14" autocomplete="username" autocapitalize="off" spellcheck="false" required>
   <label for="acPass">Password</label><input id="acPass" name="password" type="password" maxlength="128" ${isNew ? 'minlength="8" autocomplete="new-password"' : 'autocomplete="current-password"'} required>${isNew ? '<p class="hint">At least 8 characters. There’s no email reset, so save it somewhere safe.</p>' : ''}
-  <p class="err" id="acErr" role="alert"></p><button class="btn go">${isNew ? 'Create account' : 'Sign in'}</button></form><button class="btn swap" data-act="${isNew ? 'signin' : 'signup'}">${isNew ? 'I already have an account' : 'Create an account'}</button>`);
+  <p class="err" id="acErr" role="alert"></p><button class="btn go">${isNew ? 'Create Account' : 'Sign In'}</button></form><button class="btn swap" data-act="${isNew ? 'signin' : 'signup'}">${isNew ? 'I Already Have an Account' : 'Create an Account'}</button>`);
   $('#acName').focus();
 }
 async function sendAcct(f) {
   const b = f.querySelector('button'), name = f.username.value, password = f.password.value; b.disabled = true; $('#acErr').textContent = '';
   try {
     const r = await api(f.dataset.new ? '/api/account/signup' : '/api/account/login', 'POST', { name, password }), m = await signedIn(r.user, r.decks);
-    closeSheet(); toast(m.left ? `Signed in, but ${m.left} bingo book${m.left > 1 ? 's' : ''} from this browser couldn’t be moved.` : m.moved ? `Signed in. ${m.moved} bingo book${m.moved > 1 ? 's' : ''} moved to your account.` : `Signed in as ${r.user.name}.`); render();
+    closeSheet(); toast(m.left ? `Signed in, but ${m.left} Bingo Book${m.left > 1 ? 's' : ''} from this browser couldn’t be moved.` : m.moved ? `Signed in. ${m.moved} Bingo Book${m.moved > 1 ? 's' : ''} moved to your account.` : `Signed in as ${r.user.name}.`); render();
   } catch (e) { const er = $('#acErr'); if (er) er.textContent = e.message; b.disabled = false; }
 }
 const topBar = (t, back = 'home') => `<div class="top"><button class="iconBtn" data-go="${back}" aria-label="Back">${ICON.back}</button><h1>${t}</h1><button class="iconBtn" data-act="help" aria-label="How to play">${ICON.help}</button></div>`;
@@ -106,29 +106,29 @@ function deckTile(d, tools) {
   ${tools ? `<div class="deckTools"><button data-copy="${esc(d.id)}">${ICON.cards}Copy</button>${own ? `<button data-edit="${esc(d.id)}">${ICON.edit}Edit</button><button data-del="${esc(d.id)}">${ICON.trash}Delete</button>` : ''}</div>` : ''}</div>`;
 }
 const deckPicker = () => `<div class="decks">${allDecks().filter(full).map(d => deckTile(d)).join('')}</div>`;
-function cpuPage() { return `<div class="page">${topBar('Play the CPU')}<h2 class="sec">Your bingo book</h2>${deckPicker()}<h2 class="sec"><label for="foeDeck">CPU’s bingo book</label></h2><select id="foeDeck"><option value="">Random</option>${D.decks.map(d => `<option value="${d.id}" ${foeDeck === d.id ? 'selected' : ''}>${d.name} (${d.style})</option>`).join('')}</select><div class="stick"><button class="btn go" data-act="cpu">Start match</button></div></div>`; }
-function roomPage() { return `<div class="page">${topBar('Play a friend')}<div class="split"><div><h2 class="sec">Host</h2><button class="btn go" data-act="create">Create a room</button></div><form id="joinForm"><h2 class="sec"><label for="code">Join with a code</label></h2><div class="joinRow"><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="ABCD"><button class="btn">Join</button></div></form></div></div>`; }
+function cpuPage() { return `<div class="page">${topBar('Play the CPU')}<h2 class="sec">Your Bingo Book</h2>${deckPicker()}<h2 class="sec"><label for="foeDeck">CPU’s Bingo Book</label></h2><select id="foeDeck"><option value="">Random</option>${D.decks.map(d => `<option value="${d.id}" ${foeDeck === d.id ? 'selected' : ''}>${d.name} (${d.style})</option>`).join('')}</select><div class="stick"><button class="btn go" data-act="cpu">Start Match</button></div></div>`; }
+function roomPage() { return `<div class="page">${topBar('Play a Friend')}<div class="split"><div><h2 class="sec">Host</h2><button class="btn go" data-act="create">Create a Room</button></div><form id="joinForm"><h2 class="sec"><label for="code">Join With a Code</label></h2><div class="joinRow"><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="ABCD"><button class="btn">Join</button></div></form></div></div>`; }
 function lobby() {
   const f = st.foe;
-  return `<div class="page"><div class="top"><h1>Room</h1><button class="btn" data-act="leave">Leave</button></div><div class="codeBox"><b>${st.code}</b><button class="btn" data-act="copyCode">Copy code</button></div>
-  <p>${!f ? 'Send that code to your friend. You can pick a bingo book while you wait.' : f.away ? `${esc(f.name)} lost connection. Their seat is held for 5 minutes.` : `${esc(f.name)} ${f.ready ? 'is ready.' : 'is choosing a bingo book.'}`}</p>
-  <h2 class="sec">Your bingo book</h2>${deckPicker()}<div class="stick"><button class="btn ${st.ready ? '' : 'go'}" data-act="ready">${st.ready ? 'Change bingo book' : 'Ready'}</button></div></div>`;
+  return `<div class="page"><div class="top"><h1>Room</h1><button class="btn" data-act="leave">Leave</button></div><div class="codeBox"><b>${st.code}</b><button class="btn" data-act="copyCode">Copy Code</button></div>
+  <p>${!f ? 'Send that code to your friend. You can pick a Bingo Book while you wait.' : f.away ? `${esc(f.name)} lost connection. Their seat is held for 5 minutes.` : `${esc(f.name)} ${f.ready ? 'is ready.' : 'is choosing a Bingo Book.'}`}</p>
+  <h2 class="sec">Your Bingo Book</h2>${deckPicker()}<div class="stick"><button class="btn ${st.ready ? '' : 'go'}" data-act="ready">${st.ready ? 'Change Bingo Book' : 'Ready'}</button></div></div>`;
 }
-const tabs = () => `<div class="tabs" role="tablist">${[['decks', 'Bingo books'], ['cards', 'Cards']].map(([k, n]) => `<button role="tab" id="tab-${k}" aria-selected="${tab === k}" aria-controls="panel" data-tab="${k}">${n}</button>`).join('')}</div>`;
+const tabs = () => `<div class="tabs" role="tablist">${[['decks', 'Bingo Books'], ['cards', 'Cards']].map(([k, n]) => `<button role="tab" id="tab-${k}" aria-selected="${tab === k}" aria-controls="panel" data-tab="${k}">${n}</button>`).join('')}</div>`;
 function decksPage() {
-  return `<div class="page">${topBar('Cards and bingo books')}${tabs()}<div id="panel" role="tabpanel" aria-labelledby="tab-${tab}">${tab === 'cards'
+  return `<div class="page">${topBar('Cards and Bingo Books')}${tabs()}<div id="panel" role="tabpanel" aria-labelledby="tab-${tab}">${tab === 'cards'
     ? `${filters()}<div class="pool">${pool().map(c => `<button data-card="${c.id}" aria-label="${esc(c.name)}">${cardHTML(c.id, { cost: c.cost, lazy: 1 })}</button>`).join('')}</div>`
-    : `${acctLine('page')}<button class="btn go" data-act="newDeck">${ICON.plus}Build a bingo book</button>${myDecks.length ? `<h2 class="sec">Your bingo books</h2><div class="decks">${myDecks.map(d => deckTile(d, 1)).join('')}</div>` : ''}<h2 class="sec">Starter bingo books</h2><div class="decks">${D.decks.map(d => deckTile(d, 1)).join('')}</div>`}</div></div>`;
+    : `${acctLine('page')}<button class="btn go" data-act="newDeck">${ICON.plus}Build a Bingo Book</button>${myDecks.length ? `<h2 class="sec">Your Bingo Books</h2><div class="decks">${myDecks.map(d => deckTile(d, 1)).join('')}</div>` : ''}<h2 class="sec">Starter Bingo Books</h2><div class="decks">${D.decks.map(d => deckTile(d, 1)).join('')}</div>`}</div></div>`;
 }
 const groups = ['All', 'Destroy', 'Discard', 'Ongoing', 'On Reveal', 'Swarm', 'Weaken', 'Control', 'Ramp', 'Move'];
 const filters = () => `<div class="filters">${groups.map(g => `<button class="chip ${filter === g ? 'on' : ''}" data-filter="${g}">${g}</button>`).join('')}</div>`;
 const pool = () => D.cards.filter(c => filter === 'All' || c.style === filter).sort((a, b) => a.no - b.no);   // roster order
 function editPage() {
   const n = edit.cards.length;
-  return `<div class="page">${topBar('Build a bingo book', 'decks')}<label for="deckName" class="meta">Bingo book name</label><input id="deckName" maxlength="24" value="${esc(edit.name)}">
-  <h2 class="sec">In this bingo book</h2><div class="pool">${edit.cards.slice().sort((a, b) => card[a].cost - card[b].cost).map(id => `<button data-toggle="${id}" aria-label="Remove ${esc(card[id].name)}">${cardHTML(id, { cost: card[id].cost })}</button>`).join('') || '<p style="grid-column:1/-1">Tap cards below to add them.</p>'}</div>
-  <h2 class="sec">Add cards</h2>${filters()}<div class="pool">${pool().map(c => { const on = edit.cards.includes(c.id); return `<button data-card="${c.id}" aria-label="${esc(c.name)}${on ? ', in this bingo book' : ''}">${cardHTML(c.id, { cost: c.cost, cls: on ? 'in' : '', lazy: 1 })}</button>`; }).join('')}</div>
-  <div class="stick"><span class="count">${n} of 12</span><button class="btn go" data-act="saveDeck">${n === 12 ? 'Save bingo book' : 'Save unfinished'}</button></div></div>`;
+  return `<div class="page">${topBar('Build a Bingo Book', 'decks')}<label for="deckName" class="meta">Bingo Book Name</label><input id="deckName" maxlength="24" value="${esc(edit.name)}">
+  <h2 class="sec">In This Bingo Book</h2><div class="pool">${edit.cards.slice().sort((a, b) => card[a].cost - card[b].cost).map(id => `<button data-toggle="${id}" aria-label="Remove ${esc(card[id].name)}">${cardHTML(id, { cost: card[id].cost })}</button>`).join('') || '<p style="grid-column:1/-1">Tap cards below to add them.</p>'}</div>
+  <h2 class="sec">Add Cards</h2>${filters()}<div class="pool">${pool().map(c => { const on = edit.cards.includes(c.id); return `<button data-card="${c.id}" aria-label="${esc(c.name)}${on ? ', in this Bingo Book' : ''}">${cardHTML(c.id, { cost: c.cost, cls: on ? 'in' : '', lazy: 1 })}</button>`; }).join('')}</div>
+  <div class="stick"><span class="count">${n} of 12</span><button class="btn go" data-act="saveDeck">${n === 12 ? 'Save Bingo Book' : 'Save Unfinished'}</button></div></div>`;
 }
 
 // ---------- battle ----------
@@ -147,7 +147,7 @@ function plan(v, s) {
 }
 const spaceAt = (v, s) => 4 - plan(v, s).length;
 const shutTo = (v, s, c) => v.stages[s].no || (v.stages[s].max && c && card[c.i].cost > v.stages[s].max ? 'Only cards that cost 1 to 3 can be played there.' : null);
-const laneName = (v, k) => v.stages[k].id ? stage[v.stages[k].id].name : ['Left location', 'Middle location', 'Right location'][k];
+const laneName = (v, k) => v.stages[k].id ? stage[v.stages[k].id].name : ['Left Location', 'Middle Location', 'Right Location'][k];
 function battle() {
   const v = view(), P = playing, lock = locked(), left = lock ? v.energy : energyLeft(v), hot = new Set(P ? P.hot : []);
   const slot = (c, mine, fog) => { if (!c) return '<div class="slot"></div>'; const h = hot.has(c.u) ? `hot ${P.kind}` : '';
@@ -156,7 +156,7 @@ function battle() {
     const o = { p: c.p, muted: c.m, mask: c.k, can: mine && !lock && !c.plan ? (c.mv ? 'mv' : c.ac ? 'ac' : '') : '', tag: c.plan, cls: c.plan ? 'soon' : fog ? 'fog' : '' };
     return `<button class="slot ${h}" data-look="${c.i}" data-u="${c.u}" aria-label="${esc(card[c.i].name)}, ${c.p} Combat Power${o.can ? ', can act this turn' : ''}${c.plan ? `, ${c.plan}` : ''}">${cardHTML(c.i, o)}</button>`; };
   const lanes = v.stages.map((s, k) => {
-    const mine = lock ? s.me : plan(v, k), d = s.id && stage[s.id], opening = P && P.kind === 'stage' && k === v.turn - 1, tot = (n, m, c) => `<span class="tot ${c} ${(c === 'm' ? s.w > 0 : s.w < 0) ? 'win' : ''}">${n}${s.q ? `<small>${{ bridge: 'cards', bell: 'team', summit: 'best', trial: 'natures' }[s.id] ? `${m} ${{ bridge: m === 1 ? 'card' : 'cards', bell: 'in team', summit: 'best', trial: m === 1 ? 'nature' : 'natures' }[s.id]}` : 'lowest wins'}</small>` : ''}</span>`;
+    const mine = lock ? s.me : plan(v, k), d = s.id && stage[s.id], opening = P && P.kind === 'stage' && k === v.turn - 1, tot = (n, m, c) => `<span class="tot ${c} ${(c === 'm' ? s.w > 0 : s.w < 0) ? 'win' : ''}">${n}${s.q ? `<small>${{ bridge: 'cards', bell: 'team', summit: 'best', trial: 'natures' }[s.id] ? `${m} ${{ bridge: m === 1 ? 'Card' : 'Cards', bell: 'in Team', summit: 'Best', trial: m === 1 ? 'Nature' : 'Natures' }[s.id]}` : 'Lowest Wins'}</small>` : ''}</span>`;
     return `<div class="lane ${opening ? 'lit' : ''} ${s.no && !lock ? 'barred' : ''}" data-lane="${k}"><div class="slots">${[2, 3, 0, 1].map(i => slot(s.foe[i], 0, s.fog)).join('')}</div>
       <div class="mid">${tot(s.t[1], s.q && s.q[1], 'f')}${d ? `<button class="stage ${d.tier}" data-stage="${d.id}" style="--a:${d.a};--b:${d.b}"><svg viewBox="0 0 64 64" aria-hidden="true">${STAGE_ART[d.id]}</svg><b>${d.name}</b><span>${d.text}</span></button>` : `<div class="stage shut"><b>Hidden</b><span>Opens on turn ${k + 1}</span></div>`}${tot(s.t[0], s.q && s.q[0], 'm')}</div>
       <div class="slots my">${[0, 1, 2, 3].map(i => slot(mine[i], 1)).join('')}</div></div>`;
@@ -164,18 +164,18 @@ function battle() {
   const hand = v.hand.filter(c => lock || !staged.some(p => p.uid === c.u));
   const info = P ? esc(P.text) : st.sent || waiting ? `Waiting for ${esc(st.foe.name)}.` : st.foe.away ? `${esc(st.foe.name)} lost connection. Their seat is held for 5 minutes.` : st.foeSent ? `${esc(st.foe.name)} is ready.` : v.charge ? `Your next On Reveal card gets +${v.charge} Combat Power.` : v.first ? 'Your cards flip first this turn.' : `${esc(st.foe.name)}’s cards flip first this turn.`;
   const lines = logLines(), last = lines.filter(l => l.text).pop();
-  const nPlay = plays().length, nMove = staged.length - nPlay, parts = [nPlay && `${nPlay} card${nPlay > 1 ? 's' : ''}`, nMove && `${nMove} move${nMove > 1 ? 's' : ''}`].filter(Boolean);
-  return `<div class="table"><div class="battle"><div class="bar"><div class="who"><b>${esc(st.foe.name)}</b><small>Hand ${v.foe.hand}, deck ${v.foe.deck}</small></div><span class="turn">Turn ${v.turn} of ${v.last}</span><button class="iconBtn" data-act="help" aria-label="How to play">${ICON.help}</button><button class="iconBtn" data-act="flag" aria-label="Concede">${ICON.flag}</button></div>
+  const nPlay = plays().length, nMove = staged.length - nPlay, parts = [nPlay && `${nPlay} Card${nPlay > 1 ? 's' : ''}`, nMove && `${nMove} Move${nMove > 1 ? 's' : ''}`].filter(Boolean);
+  return `<div class="table"><div class="battle"><div class="bar"><div class="who"><b>${esc(st.foe.name)}</b><small>Hand ${v.foe.hand}, Deck ${v.foe.deck}</small></div><span class="turn">Turn ${v.turn} of ${v.last}</span><button class="iconBtn" data-act="help" aria-label="How to play">${ICON.help}</button><button class="iconBtn" data-act="flag" aria-label="Concede">${ICON.flag}</button></div>
   <div class="lanes">${lanes}</div><div class="info" aria-live="polite">${info}</div>
   <div class="hand">${hand.map(c => `<button class="hc ${!lock && c.cost > left ? 'no' : ''}" data-hand="${c.u}" aria-label="${esc(card[c.i].name)}, costs ${c.cost}, ${c.p} Combat Power">${cardHTML(c.i, { p: c.p, cost: c.cost })}</button>`).join('')}</div>
-  <div class="foot"><span class="energy" aria-label="${left} Chakra">${ICON.chakra}${left}</span><button class="btn ${lock && !P ? '' : 'go'}" data-act="${P ? 'skip' : st.over ? 'result' : 'end'}" ${!P && !st.over && lock ? 'disabled' : ''}>${P ? 'Skip ahead' : st.over ? 'See result' : st.sent || waiting ? 'Turn sent' : parts.length ? `End turn (${parts.join(', ')})` : 'End turn'}</button><span class="meta">${v.deck} in deck<br><span id="clock"></span></span></div>
-  <button class="strip" data-act="log">${ICON.log}<b>Turn log</b><span>${last ? esc(last.text) : 'Nothing yet'}</span></button></div><aside class="logSide" aria-label="Turn log"><h2>Turn log</h2>${logHTML(lines)}</aside></div>`;
+  <div class="foot"><span class="energy" aria-label="${left} Chakra">${ICON.chakra}${left}</span><button class="btn ${lock && !P ? '' : 'go'}" data-act="${P ? 'skip' : st.over ? 'result' : 'end'}" ${!P && !st.over && lock ? 'disabled' : ''}>${P ? 'Skip Ahead' : st.over ? 'See Result' : st.sent || waiting ? 'Turn Sent' : parts.length ? `End Turn (${parts.join(', ')})` : 'End Turn'}</button><span class="meta">${v.deck} in Deck<br><span id="clock"></span></span></div>
+  <button class="strip" data-act="log">${ICON.log}<b>Turn Log</b><span>${last ? esc(last.text) : 'Nothing yet'}</span></button></div><aside class="logSide" aria-label="Turn log"><h2>Turn Log</h2>${logHTML(lines)}</aside></div>`;
 }
 function result() {
   const v = st.view, r = st.result;
   sheet(`<div class="res ${r}"><h2>${{ win: 'You win!', lose: 'Defeat', draw: 'Draw' }[r]}</h2><p>${st.conceded === 'foe' ? `${esc(st.foe.name)} conceded.` : st.conceded === 'me' ? 'You conceded.' : 'Your Combat Power is on the left.'}</p>
-  <div class="rows">${v.stages.map(s => `<div><span>${s.id ? stage[s.id].name : 'Hidden location'}</span><b style="color:var(--${s.w > 0 ? 'good' : s.w < 0 ? 'bad' : 'soft'})">${s.t[0]} to ${s.t[1]}${s.q ? ` <small>${s.w > 0 ? 'Mission won' : s.w < 0 ? 'Mission lost' : 'Tied'}</small>` : ''}</b></div>`).join('')}</div>
-  <div class="btns"><button class="btn go" data-act="again" ${st.again ? 'disabled' : ''}>${st.again ? `Waiting for ${esc(st.foe.name)}` : st.foeAgain ? `${esc(st.foe.name)} wants a rematch. Accept` : 'Rematch'}</button>${st.cpu ? '' : '<button class="btn" data-act="redeck">Change bingo books</button>'}<button class="btn" data-act="close">Look at the board</button><button class="btn" data-act="leave">Leave</button></div></div>`);
+  <div class="rows">${v.stages.map(s => `<div><span>${s.id ? stage[s.id].name : 'Hidden Location'}</span><b style="color:var(--${s.w > 0 ? 'good' : s.w < 0 ? 'bad' : 'soft'})">${s.t[0]} to ${s.t[1]}${s.q ? ` <small>${s.w > 0 ? 'Mission Won' : s.w < 0 ? 'Mission Lost' : 'Tied'}</small>` : ''}</b></div>`).join('')}</div>
+  <div class="btns"><button class="btn go" data-act="again" ${st.again ? 'disabled' : ''}>${st.again ? `Waiting for ${esc(st.foe.name)}` : st.foeAgain ? `${esc(st.foe.name)} Wants a Rematch. Accept` : 'Rematch'}</button>${st.cpu ? '' : '<button class="btn" data-act="redeck">Change Bingo Books</button>'}<button class="btn" data-act="close">Look at the Board</button><button class="btn" data-act="leave">Leave</button></div></div>`);
 }
 // While a turn is playing out, the log only shows what has already been revealed.
 const logLines = () => playing ? st.log.slice(0, playing.n + 1) : st.log;
@@ -251,19 +251,19 @@ const ACT = {
   cpu() { sock.emit('cpu', { name: myName(), deck: deckOf(chosen).cards, foe: foeDeck }); }, create() { sock.emit('create', { name: myName() }); },
   ready() { sock.emit('deck', { deck: st.ready ? null : deckOf(chosen).cards }); },
   async copyCode() { try { await navigator.clipboard.writeText(st.code); toast('Code copied.'); } catch { toast(`The code is ${st.code}.`); } },
-  log() { sheet(head('Turn log') + `<div class="logSheet">${logHTML(logLines())}</div>`); }, turn() { const f = $('.flipper'); f.classList.toggle('back-up'); },
-  flag() { if (st.over) return result(); sheet(head('Concede this match?') + `<p>${esc(st.foe.name)} will win.</p><div class="btns"><button class="btn red" data-act="concede">Concede</button><button class="btn" data-act="close">Keep playing</button></div>`); },
+  log() { sheet(head('Turn Log') + `<div class="logSheet">${logHTML(logLines())}</div>`); }, turn() { const f = $('.flipper'); f.classList.toggle('back-up'); },
+  flag() { if (st.over) return result(); sheet(head('Concede This Match?') + `<p>${esc(st.foe.name)} will win.</p><div class="btns"><button class="btn red" data-act="concede">Concede</button><button class="btn" data-act="close">Keep Playing</button></div>`); },
   concede() { closeSheet(); fast = true; if (playSteps.wake) playSteps.wake(); sock.emit('concede'); }, again() { sock.emit('again'); }, redeck() { sock.emit('redeck'); }, leave() { closeSheet(); sock.emit('leave'); },
-  newDeck() { openEdit({ name: `Bingo book ${myDecks.length + 1}`, cards: [] }); },
+  newDeck() { openEdit({ name: `Bingo Book ${myDecks.length + 1}`, cards: [] }); },
   async saveDeck() {
-    if (edit.busy) return; const d = { id: edit.id, name: edit.name.trim() || 'My bingo book', cards: edit.cards.slice() }; edit.busy = true;
+    if (edit.busy) return; const d = { id: edit.id, name: edit.name.trim() || 'My Bingo Book', cards: edit.cards.slice() }; edit.busy = true;
     try { await putDeck(d); } catch (e) { edit.busy = false; return toast(e.message); }
-    if (full(d)) { chosen = d.id; store.set('chosen', chosen); } toast(full(d) ? 'Bingo book saved.' : 'Saved. Add more cards before you play it.'); if (!st && page === 'edit') go('decks');
+    if (full(d)) { chosen = d.id; store.set('chosen', chosen); } toast(full(d) ? 'Bingo Book saved.' : 'Saved. Add more cards before you play it.'); if (!st && page === 'edit') go('decks');
   },
   signin() { acctSheet(false); }, signup() { acctSheet(true); },
   async logout() { try { await api('/api/account/logout', 'POST', {}); } catch (e) { return toast(e.message); } acct.user = null; myDecks = tidy(store.get('decks', [])); if (!allDecks().some(d => d.id === chosen)) chosen = 'destroy'; toast('Signed out.'); render(); },
 };
-function toggle(id) { const k = edit.cards.indexOf(id); if (k >= 0) edit.cards.splice(k, 1); else if (edit.cards.length >= 12) return toast('A bingo book holds 12 cards. Take one out first.'); else edit.cards.push(id); closeSheet(); render(); }
+function toggle(id) { const k = edit.cards.indexOf(id); if (k >= 0) edit.cards.splice(k, 1); else if (edit.cards.length >= 12) return toast('A Bingo Book holds 12 cards. Take one out first.'); else edit.cards.push(id); closeSheet(); render(); }
 let justDragged = false;
 document.addEventListener('click', e => {
   if (justDragged) { justDragged = false; return; }
@@ -277,25 +277,25 @@ document.addEventListener('click', e => {
   if (d.hand) {
     const v = view(), c = v.hand.find(x => x.u === +d.hand), left = locked() ? 0 : energyLeft(v), ok = c.cost <= left;
     const acts = locked() ? '' : ok ? `<div class="where">${v.stages.map((t, k) => `<button class="btn go" data-place="${k}" ${spaceAt(v, k) > 0 && !shutTo(v, k, c) ? '' : 'disabled'}>${laneName(v, k)}</button>`).join('')}</div>` : `<p class="cant">You have ${left} Chakra left, and this costs ${c.cost}.</p>`;
-    return cardPop(c.i, { p: c.p, cost: c.cost, hand: locked() ? null : c.u }, ok && acts ? `<p>Play it at</p>${acts}` : acts, b);
+    return cardPop(c.i, { p: c.p, cost: c.cost, hand: locked() ? null : c.u }, ok && acts ? `<p>Play It At</p>${acts}` : acts, b);
   }
   if (d.place) return place(popCard, +d.place);
-  if (d.staged) { const c = view().hand.find(x => x.u === +d.staged); return cardPop(c.i, { p: c.p, cost: c.cost }, `<button class="btn go" data-unstage="${c.u}">Take back to hand</button>`, b); }
+  if (d.staged) { const c = view().hand.find(x => x.u === +d.staged); return cardPop(c.i, { p: c.p, cost: c.cost }, `<button class="btn go" data-unstage="${c.u}">Take Back to Hand</button>`, b); }
   if (d.unstage) { staged = staged.filter(p => p.uid !== +d.unstage); trim(); closeSheet(); return render(); }
   if (d.look) {
     const v = view(), k = v.stages.findIndex(t => [...t.me, ...t.foe].some(x => x.u === +d.u)), c = [...v.stages[k].me, ...v.stages[k].foe].find(x => x.u === +d.u), p = planned(c.u), own = v.stages[k].me.includes(c); let acts = '';
-    const lanes = how => `<p>Move to</p><div class="where two">${[0, 1, 2].filter(t => t !== k).map(t => `<button class="btn go" data-use="${c.u}" data-how="${how}" data-to="${t}" ${spaceAt(v, t) > 0 ? '' : 'disabled'}>${laneName(v, t)}</button>`).join('')}</div>`;
-    if (own && !locked()) acts = p ? `<button class="btn go" data-unstage="${c.u}">Cancel ${p.mv ? 'the move' : 'Activate'}</button>` : c.mv ? lanes('mv') : c.ac ? (c.i === 'guy' ? lanes('act').replace('Move to', 'Activate and move to') : `<button class="btn go" data-use="${c.u}" data-how="act">Activate</button>`) : '';
+    const lanes = how => `<p>Move To</p><div class="where two">${[0, 1, 2].filter(t => t !== k).map(t => `<button class="btn go" data-use="${c.u}" data-how="${how}" data-to="${t}" ${spaceAt(v, t) > 0 ? '' : 'disabled'}>${laneName(v, t)}</button>`).join('')}</div>`;
+    if (own && !locked()) acts = p ? `<button class="btn go" data-unstage="${c.u}">Cancel ${p.mv ? 'Move' : 'Activate'}</button>` : c.mv ? lanes('mv') : c.ac ? (c.i === 'guy' ? lanes('act').replace('Move To', 'Activate and Move To') : `<button class="btn go" data-use="${c.u}" data-how="act">Activate</button>`) : '';
     return cardPop(d.look, { p: c.p, muted: c.m, mask: c.k, fog: !own && v.stages[k].fog }, acts, b);
   }
   if (d.use) return use(+d.use, d.how, d.to === undefined ? undefined : +d.to);
   if (d.stage) { const s = stage[d.stage]; return sheet(head(s.name) + `<p>${s.text}</p>${s.tier === 'mission' ? '<p class="hint">If the mission is tied, higher total Combat Power wins.</p>' : ''}`); }
   if (d.toggle) return toggle(d.toggle);
-  if (d.card) return cardPop(d.card, {}, page === 'edit' && !st ? `<button class="btn go" data-toggle="${d.card}">${edit.cards.includes(d.card) ? 'Take out' : 'Add to bingo book'}</button>` : '', b);
+  if (d.card) return cardPop(d.card, {}, page === 'edit' && !st ? `<button class="btn go" data-toggle="${d.card}">${edit.cards.includes(d.card) ? 'Take Out' : 'Add to Bingo Book'}</button>` : '', b);
   if (d.copy) { const x = deckOf(d.copy); return openEdit({ name: `${x.name} 2`.slice(0, 24), cards: x.cards }); }
   if (d.edit) return openEdit(deckOf(d.edit));
-  if (d.del) { const x = deckOf(d.del); return sheet(head('Delete this bingo book?') + `<p>${esc(x.name)} will be gone for good.</p><div class="btns"><button class="btn red" data-gone="${esc(d.del)}">Delete</button><button class="btn" data-act="close">Keep it</button></div>`); }
-  if (d.gone) { b.disabled = true; return dropDeck(d.gone).then(() => { if (chosen === d.gone) chosen = 'destroy'; closeSheet(); toast('Bingo book deleted.'); render(); }, err => { closeSheet(); toast(err.message); }); }
+  if (d.del) { const x = deckOf(d.del); return sheet(head('Delete This Bingo Book?') + `<p>${esc(x.name)} will be gone for good.</p><div class="btns"><button class="btn red" data-gone="${esc(d.del)}">Delete</button><button class="btn" data-act="close">Keep It</button></div>`); }
+  if (d.gone) { b.disabled = true; return dropDeck(d.gone).then(() => { if (chosen === d.gone) chosen = 'destroy'; closeSheet(); toast('Bingo Book deleted.'); render(); }, err => { closeSheet(); toast(err.message); }); }
   if (d.deck) { if (page === 'decks' && !st) { const x = deckOf(d.deck); return sheet(head(esc(x.name)) + (x.plan ? `<p>${x.plan}</p>` : '') + `<div class="pool" style="margin-top:12px">${x.cards.slice().sort((a, b) => card[a].cost - card[b].cost).map(c => `<button data-card="${c}">${cardHTML(c, { cost: card[c].cost })}</button>`).join('')}</div>`); } chosen = d.deck; store.set('chosen', chosen); if (st && st.ready) sock.emit('deck', { deck: deckOf(chosen).cards }); return render(); }
 });
 document.addEventListener('input', e => { if (e.target.id === 'name') store.set('name', e.target.value); if (e.target.id === 'deckName') edit.name = e.target.value; if (e.target.id === 'foeDeck') foeDeck = e.target.value; });
@@ -320,7 +320,7 @@ document.addEventListener('pointerup', e => endDrag(e, true)); document.addEvent
   D = await (await fetch('/api/data')).json();
   for (const c of [...D.cards, ...D.tokens]) card[c.id] = c; for (const s of D.stages) stage[s.id] = s;
   myDecks = tidy(myDecks);
-  api('/api/me').then(async r => { acct.on = r.on; if (r.user) await signedIn(r.user, r.decks); }, () => { acct.on = true; toast('Saved bingo books can’t be reached right now. You can still play.'); }).then(() => { if (!playing && page !== 'edit' && $('#sheet').hidden && !(document.activeElement && document.activeElement.tagName === 'INPUT')) render(); });
+  api('/api/me').then(async r => { acct.on = r.on; if (r.user) await signedIn(r.user, r.decks); }, () => { acct.on = true; toast('Saved Bingo Books can’t be reached right now. You can still play.'); }).then(() => { if (!playing && page !== 'edit' && $('#sheet').hidden && !(document.activeElement && document.activeElement.tagName === 'INPUT')) render(); });
   sock = io({ auth: { pid } });
   sock.on('home', () => { st = null; closeSheet(); render(); });
   sock.on('state', s => { if (s.left != null) s.due = Date.now() + s.left; onState(s); });

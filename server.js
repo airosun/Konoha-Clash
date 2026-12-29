@@ -88,13 +88,13 @@ io.on('connection', sock => {
     leave(); r = t; m = { pid, sid: sock.id, name: name(a.name) || 'Player 2' }; r.seats.push(m); send(r);
   });
   on('cpu', a => {
-    if (!D.validDeck(a.deck)) return sock.emit('notice', 'Pick a full bingo book of 12 cards first.');
+    if (!D.validDeck(a.deck)) return sock.emit('notice', 'Pick a full Bingo Book of 12 cards first.');
     leave(); m = { pid, sid: sock.id, name: name(a.name) || 'Player', deck: a.deck };
     r = { code: newCode(), cpu: true, foeDeck: a.foe, phase: 'battle', seats: [m, { name: 'CPU', cpu: true, deck: cpuDeck(a.foe) }], g: null }; rooms.set(r.code, r); begin(r);
   });
   on('deck', a => {
     if (!valid() || r.phase !== 'lobby') return;
-    if (a.deck === null) m.deck = null; else if (D.validDeck(a.deck)) m.deck = a.deck; else return sock.emit('notice', 'Pick a full bingo book of 12 cards first.');
+    if (a.deck === null) m.deck = null; else if (D.validDeck(a.deck)) m.deck = a.deck; else return sock.emit('notice', 'Pick a full Bingo Book of 12 cards first.');
     if (r.seats.length === 2 && r.seats.every(s => s.deck)) begin(r); else send(r);
   });
   on('end', a => {
