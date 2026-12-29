@@ -11,7 +11,7 @@ const TEAMS = {
   'Team 7': { art: 'team-7' }, 'Team 8': { art: 'team-8' }, 'Team 10': { art: 'team-10' }, 'Team Guy': { art: 'team-guy' },
   Hyuga: { art: 'Byakugan', fill: 1 }, Uchiha: { art: 'Uchiha' }, Hokage: { art: 'Konohagakure' }, Sannin: { art: 'sannin' },
   'Sand Siblings': { art: 'Sunagakure' }, 'Sound Five': { art: 'Sound Five', fill: 1 }, Cloud: { art: 'Kumogakure', wide: 1 },
-  Mist: { art: 'Kirigakure' }, Stone: { art: 'Iwagakure' }, Taka: { art: 'team-taka', wide: 1 }, Jinchuriki: { art: 'team-jinchuriki', wide: 1 },
+  Mist: { art: 'Kirigakure' }, Stone: { art: 'Iwagakure' }, Taka: { art: 'team-taka', wide: 1 }, Jinchuriki: { art: 'Jinchuriki', wide: 1 },
   'Itachi and Kisame': { art: 'Akatsuki', wide: 1 }, 'Hidan and Kakuzu': { art: 'Akatsuki', wide: 1 }, 'Sasori and Deidara': { art: 'Akatsuki', wide: 1 }, 'Pain and Konan': { art: 'Akatsuki', wide: 1 },
 };
 const TEAM_BONUS = [0, 0, 1, 2, 2];   // by number of different teammates at one location
