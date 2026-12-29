@@ -435,6 +435,7 @@ function snapshot(g, i) {
   return { turn: g.turn, last: g.last, energy: P.energy, first: g.first === i, charge: P.charge, deck: P.deck.length,
     hand: P.hand.map(c => ({ u: c.uid, i: c.id, cost: costOf(g, i, c), p: def(c).power + c.mod })),
     foe: { hand: F.hand.length, deck: F.deck.length },
+    rest: g.over ? P.deck.map(c => ({ i: c.id, p: def(c).power + c.mod })).reverse() : undefined,   // the undrawn deck, next card first, shown once the match is over
     stages: g.stages.map((st, s) => { const m = mission(g, s, C, i);
       return { id: st.open ? st.id : null, me: st.side[i].map(me), foe: st.side[1 - i].map(foe), t: [C.tot[s][i], C.tot[s][1 - i]], w: turnTo(holder(g, s, C, i), i), q: m && [m[i], m[1 - i]], no: barred(g, s, i, null), max: stageIs(g, s, 'chunin') ? 3 : 0, fog: !g.over && sideHas(g, s, 1 - i, 'kurenai') ? 1 : 0 }; }) };
 }

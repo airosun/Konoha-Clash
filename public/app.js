@@ -208,11 +208,18 @@ function battle() {
   <button class="strip" data-act="log">${ICON.log}<b>Turn Log</b><span>${last ? esc(last.text) : 'Nothing yet'}</span></button></div><aside class="logSide" aria-label="Turn log"><h2>Turn Log</h2>${logHTML(lines)}</aside></div>`;
 }
 const flipsFirst = v => st && st.spec ? `${v.first ? st.me : st.foe.name} flips first.` : v.first ? 'You flip first.' : 'Your opponent flips first.';
+// what was never played: the deck in the order it would have been drawn, then the hand
+function unused() {
+  const v = st.view, whose = st.spec ? `${esc(st.me)}’s` : 'Your', n = v.rest.length;
+  const pool = (l, k) => `<div class="pool">${l.map((c, j) => `<button data-rest="${k}${j}" aria-label="${esc(card[c.i].name)}">${cardHTML(c.i, { p: c.p, cost: card[c.i].cost })}</button>`).join('')}</div>`;
+  sheet(head(`${whose} Unused Cards`) + `<h3>Still in the Deck</h3>${n ? `<p class="hint">In the order ${st.spec ? 'they' : 'you'} would have drawn them.</p>${pool(v.rest, 'd')}` : '<p class="hint">Every card was drawn.</p>'}
+  <h3>Left in Hand</h3>${v.hand.length ? pool(v.hand, 'h') : '<p class="hint">Every card in hand was played.</p>'}<div class="stick"><button class="btn go" data-act="result">Back to Result</button></div>`);
+}
 function result() {
   const v = st.view, r = st.result, won = r === 'win' ? st.me : st.foe.name;
   sheet(`<div class="res ${st.spec && r === 'lose' ? 'win' : r}"><h2>${st.spec && r !== 'draw' ? `${esc(won)} Wins!` : { win: 'You win!', lose: 'Defeat', draw: 'Draw' }[r]}</h2><p>${st.spec ? (st.conceded ? `${esc(st.conceded === 'me' ? st.me : st.foe.name)} conceded. ` : '') + `${esc(st.me)}’s Combat Power is on the left.` : st.conceded === 'foe' ? `${esc(st.foe.name)} conceded.` : st.conceded === 'me' ? 'You conceded.' : 'Your Combat Power is on the left.'}</p>
   <div class="rows">${v.stages.map(s => `<div><span>${s.id ? stage[s.id].name : 'Hidden Location'}</span><b style="color:var(--${s.w > 0 ? 'good' : s.w < 0 ? 'bad' : 'soft'})">${s.t[0]} to ${s.t[1]}${s.q ? ` <small>${s.w > 0 ? 'Mission Won' : s.w < 0 ? 'Mission Lost' : 'Tied'}</small>` : ''}</b></div>`).join('')}</div>
-  <div class="btns">${st.spec ? '<p class="hint">The players choose what happens next.</p>' : `<button class="btn go" data-act="again" ${st.again ? 'disabled' : ''}>${st.again ? `Waiting for ${esc(st.foe.name)}` : st.foeAgain ? `${esc(st.foe.name)} Wants a Rematch. Accept` : 'Rematch'}</button><button class="btn" data-act="redeck">Switch Bingo Book</button>${st.cpu ? '' : '<button class="btn" data-act="toLobby">Back to Lobby</button>'}`}<button class="btn" data-act="close">Look at the Board</button><button class="btn" data-act="leave">${st.cpu ? 'Leave' : 'Leave Room'}</button></div></div>`);
+  <div class="btns">${st.spec ? '<p class="hint">The players choose what happens next.</p>' : `<button class="btn go" data-act="again" ${st.again ? 'disabled' : ''}>${st.again ? `Waiting for ${esc(st.foe.name)}` : st.foeAgain ? `${esc(st.foe.name)} Wants a Rematch. Accept` : 'Rematch'}</button><button class="btn" data-act="redeck">Switch Bingo Book</button>${st.cpu ? '' : '<button class="btn" data-act="toLobby">Back to Lobby</button>'}`}<button class="btn" data-act="unused">View Unused Cards</button><button class="btn" data-act="close">Look at the Board</button><button class="btn" data-act="leave">${st.cpu ? 'Leave' : 'Leave Room'}</button></div></div>`);
 }
 // While a turn is playing out, the log only shows what has already been revealed.
 const logLines = () => playing ? st.log.slice(0, playing.n + 1) : st.log;
@@ -286,7 +293,7 @@ function openEdit(d) { tab = 'decks'; edit = { id: d.id || 'my' + Date.now(), na
 const bring = () => ({ deck: deckOf(chosen).cards, places: deckOf(chosen).places });
 const ACT = {
   places() { placeSheet(); },
-  close: closeSheet, help, end: endTurn, skip() { fast = true; if (playSteps.wake) playSteps.wake(); }, result,
+  close: closeSheet, help, end: endTurn, skip() { fast = true; if (playSteps.wake) playSteps.wake(); }, result, unused,
   cpu() { sock.emit('cpu', { name: myName(), ...bring(), foe: foeDeck }); }, create() { sock.emit('create', { name: myName() }); },
   ready() { sock.emit('deck', st.ready ? { deck: null } : bring()); },
   async copyCode() { try { await navigator.clipboard.writeText(st.code); toast('Code copied.'); } catch { toast(`The code is ${st.code}.`); } },
@@ -324,6 +331,7 @@ document.addEventListener('click', e => {
   if (d.place) return place(popCard, +d.place);
   if (d.staged) { const c = view().hand.find(x => x.u === +d.staged); return cardPop(c.i, { p: c.p, cost: c.cost }, `<button class="btn go" data-unstage="${c.u}">Take Back to Hand</button>`, b); }
   if (d.unstage) { staged = staged.filter(p => p.uid !== +d.unstage); trim(); closeSheet(); return render(); }
+  if (d.rest) { const c = (d.rest[0] === 'd' ? st.view.rest : st.view.hand)[+d.rest.slice(1)]; return cardPop(c.i, { p: c.p }, '<button class="btn go" data-act="unused">Back to Unused Cards</button>'); }
   if (d.look) {
     const v = view(), k = v.stages.findIndex(t => [...t.me, ...t.foe].some(x => x.u === +d.u)), c = [...v.stages[k].me, ...v.stages[k].foe].find(x => x.u === +d.u), p = planned(c.u), own = v.stages[k].me.includes(c); let acts = '';
     const lanes = how => `<p>Move To</p><div class="where two">${[0, 1, 2].filter(t => t !== k).map(t => `<button class="btn go" data-use="${c.u}" data-how="${how}" data-to="${t}" ${spaceAt(v, t) > 0 ? '' : 'disabled'}>${laneName(v, t)}</button>`).join('')}</div>`;

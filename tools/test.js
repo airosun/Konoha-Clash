@@ -86,6 +86,7 @@ t('villages and other new places', () => {
   g = b(['ryuchi', 'kamui', 'kamui']); g.p[0].hand = [card(g, 'pain')]; play(g, 0, ['ino', 0]); eq([P(g, 'ino'), g.p[0].hand.length, g.p[0].pile.length], [5, 0, 1]); play(g, 0, ['tenten', 0]); eq(P(g, 'tenten'), 1);
   g = b(['shikkotsu', 'kamui', 'kamui']); put(g, 0, 1, 'raikage'); play(g, 0, ['sasukem', 0], ['itachis', 0]); eq(P(g, 'raikage', 1), 9);
 });
+t('the unused deck shows only once the match is over', () => { const g = E.newGame([D.DECKS[0].cards, D.DECKS[1].cards], ['A', 'B'], 3); eq(E.snapshot(g, 0).rest, undefined); const next = g.p[0].deck.at(-1).id; E.concede(g, 1); const r = E.snapshot(g, 0).rest; eq(r[0].i, next); eq(r.length, g.p[0].deck.length); });
 t('missions', () => {
   const who = (id, a, c) => { const g = b([id, 'kamui', 'kamui']); put(g, 0, 0, ...a); put(g, 0, 1, ...c); return E.holder(g, 0, E.compute(g)); };
   eq(who('bridge', ['ino', 'tenten'], ['raikage']), 0); eq(who('bridge', ['ino', 'wall'], ['raikage']), 1); eq(who('bell', ['kiba', 'shino'], ['raikage', 'pain']), 0); eq(who('summit', ['raikage'], ['gaara', 'danzo']), 0);
