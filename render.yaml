@@ -1,9 +1,11 @@
 services:
   - type: web
-    name: shinobi-showdown
+    name: konoha-clash
     runtime: node
     plan: free
     buildCommand: npm install
     startCommand: npm start
-    healthCheckPath: /
-    autoDeploy: true
+    healthCheckPath: /healthz
+    envVars:
+      - key: DATABASE_URL
+        sync: false

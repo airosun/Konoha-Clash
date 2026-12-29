@@ -1,0 +1,131 @@
+// Every card, extra card, location and starter bingo book. Edit numbers and text here; behaviour lives in engine.js.
+'use strict';
+
+const RULES = { deckSize: 12, openingHand: 3, handLimit: 7, slots: 4, turns: 6, turnSeconds: 0 /* 0 = no turn timer */ };
+// Ninja Rank is a label for a card's current Combat Power. min = lowest Combat Power for that rank.
+const RANKS = [{ id: 'kage', name: 'Kage', min: 10 }, { id: 'jonin', name: 'Jonin', min: 7 }, { id: 'chunin', name: 'Chunin', min: 4 }, { id: 'genin', name: 'Genin', min: 2 }, { id: 'academy', name: 'Academy Student', min: -99 }];
+const TEAM_BONUS = [0, 0, 1, 2, 2];   // by number of different teammates at one location
+
+// kw: reveal | ongoing | activate | end | destroyed | transform | genjutsu | move | null
+const C = (id, name, style, cost, power, nature, team, kw, text, extra) => ({ id, name, char: id, style, cost, power, nature, team, kw, text, ...extra });
+const CARDS = [
+  C('zetsu', 'White Zetsu', 'Destroy', 1, 1, 'Earth', null, 'destroyed', 'When Destroyed: add a 2-Combat Power Zetsu Clone to another location.'),
+  C('hidan', 'Hidan', 'Destroy', 2, 1, null, 'Hidan and Kakuzu', 'destroyed', 'When Destroyed: return to your hand with +2 Combat Power.'),
+  C('konan', 'Konan', 'Destroy', 2, 2, 'Wind', 'Pain and Konan', 'ongoing', 'Ongoing: the first time each turn one of your other cards here is destroyed, put a 2-Combat Power Paper Clone in its place.'),
+  C('kakuzu', 'Kakuzu', 'Destroy', 3, 3, 'Earth', 'Hidan and Kakuzu', 'reveal', 'On Reveal: destroy your weakest other card here and gain its Combat Power.'),
+  C('deidara', 'Deidara', 'Destroy', 3, 2, 'Earth', 'Sasori and Deidara', 'reveal', 'On Reveal: destroy your weakest other card here. If you do, enemy cards here get -2 Combat Power.'),
+  C('pain', 'Pain', 'Destroy', 6, 7, 'Wind', 'Pain and Konan', 'reveal', 'On Reveal: destroy all other cards here, on both sides.'),
+
+  C('kidomaru', 'Kidomaru', 'Discard', 2, 1, null, 'Sound Five', 'ongoing', 'Ongoing: whenever you discard a card, this gets +2 Combat Power.'),
+  C('kabuto', 'Kabuto', 'Discard', 2, 3, 'Water', null, 'reveal', 'On Reveal: discard the lowest-Cost card in your hand.'),
+  C('tayuya', 'Tayuya', 'Discard', 3, 4, null, 'Sound Five', 'reveal', 'On Reveal: discard a random card from your hand. Enemy cards here get -1 Combat Power.'),
+  C('jirobo', 'Jirobo', 'Discard', 3, 3, 'Earth', 'Sound Five', 'reveal', 'On Reveal: discard the highest-Cost card in your hand and gain Combat Power equal to its Cost.'),
+  C('kimimaro', 'Kimimaro', 'Discard', 4, 5, null, 'Sound Five', 'transform', 'Transform: the first time this is discarded, return to your hand as Curse Mark Kimimaro, with 9 Combat Power.'),
+  C('orochimaru', 'Orochimaru', 'Discard', 6, 7, 'Wind', 'Sannin', 'reveal', 'On Reveal: put the strongest card you’ve discarded into play here.'),
+
+  C('hanabi', 'Hanabi', 'Ongoing', 1, 1, null, 'Hyuga', 'ongoing', 'Ongoing: +2 Combat Power if you have another Ongoing card here.'),
+  C('hinata', 'Hinata', 'Ongoing', 2, 2, null, 'Team 8', 'ongoing', 'Ongoing: +1 Combat Power for each of your other cards here.'),
+  C('neji', 'Neji', 'Ongoing', 3, 3, null, 'Team Guy', 'ongoing', 'Ongoing: your other Ongoing cards here have +2 Combat Power.'),
+  C('sasuke', 'Sasuke', 'Ongoing', 4, 3, 'Lightning', 'Team 7', 'ongoing', 'Ongoing: +2 Combat Power for each enemy card here.'),
+  C('hiashi', 'Hiashi', 'Ongoing', 5, 7, null, 'Hyuga', 'ongoing', 'Ongoing: your Ongoing cards can’t be destroyed, weakened or switched off.'),
+  C('madara', 'Madara', 'Ongoing', 6, 6, 'Fire', 'Uchiha', 'ongoing', 'Ongoing: +2 Combat Power for each of your other Ongoing cards in play.'),
+
+  C('tenten', 'Tenten', 'On Reveal', 1, 1, null, 'Team Guy', 'reveal', 'On Reveal: the next On Reveal card you play gets +2 Combat Power.'),
+  C('sakura', 'Sakura', 'On Reveal', 3, 3, 'Earth', 'Team 7', 'reveal', 'On Reveal: your other cards here get +1 Combat Power, or +2 if they’re Team 7.'),
+  C('kakashi', 'Kakashi', 'On Reveal', 4, 4, 'Lightning', 'Team 7', 'reveal', 'On Reveal: copy the last On Reveal Jutsu either player used.'),
+  C('jiraiya', 'Jiraiya', 'On Reveal', 4, 4, 'Fire', 'Sannin', 'reveal', 'On Reveal: add a 4-Combat Power Toad to another location.'),
+  C('hiruzen', 'Hiruzen', 'On Reveal', 5, 4, 'Fire', 'Hokage', 'reveal', 'On Reveal: +2 Combat Power for each different chakra nature among your cards in play.'),
+  C('tsunade', 'Tsunade', 'On Reveal', 6, 9, null, 'Sannin', 'reveal', 'On Reveal: restore your weakened cards to their printed Combat Power, then your other cards here get +1 Combat Power.'),
+
+  C('konohamaru', 'Konohamaru', 'Swarm', 1, 1, 'Fire', null, 'ongoing', 'Ongoing: +1 Combat Power for each extra card you have in play.'),
+  C('naruto1', 'Naruto (Part 1)', 'Swarm', 2, 1, 'Wind', 'Team 7', 'reveal', 'On Reveal: add a 1-Combat Power Shadow Clone to each other location.', { char: 'naruto', short: 'Naruto P1' }),
+  C('shino', 'Shino', 'Swarm', 2, 1, null, 'Team 8', 'end', 'End of Turn: add a 1-Combat Power Insect here if there’s room.'),
+  C('kiba', 'Kiba', 'Swarm', 3, 3, 'Earth', 'Team 8', 'reveal', 'On Reveal: add Akamaru here with the same Combat Power as Kiba.'),
+  C('kankuro', 'Kankuro', 'Swarm', 3, 2, null, 'Sand Siblings', 'reveal', 'On Reveal: add two puppets to your hand, Crow and Black Ant. They cost 1 and have 2 Combat Power.'),
+  C('tobirama', 'Tobirama', 'Swarm', 4, 3, 'Water', 'Hokage', 'ongoing', 'Ongoing: your cards with 2 or less printed Combat Power have +1 Combat Power.'),
+
+  C('shizune', 'Shizune', 'Weaken', 1, 1, null, null, 'reveal', 'On Reveal: two random enemy cards here get -1 Combat Power.'),
+  C('kurenai', 'Kurenai', 'Weaken', 2, 3, null, 'Team 8', 'genjutsu', 'Genjutsu: your opponent sees false Combat Power on your cards here until the match ends.'),
+  C('sasori', 'Sasori', 'Weaken', 3, 3, null, 'Sasori and Deidara', 'end', 'End of Turn: a random enemy card here gets -1 Combat Power.'),
+  C('itachi', 'Itachi', 'Weaken', 4, 4, 'Fire', 'Itachi and Kisame', 'activate', 'Genjutsu: your opponent sees this as a different 4-Cost card. Activate: drop the disguise, and enemy cards here get -2 Combat Power.'),
+  C('kisame', 'Kisame', 'Weaken', 4, 4, 'Water', 'Itachi and Kisame', 'reveal', 'On Reveal: steal 1 Combat Power from each enemy card here.'),
+  C('hanzo', 'Hanzo', 'Weaken', 5, 7, 'Fire', null, 'reveal', 'On Reveal: destroy enemy cards here with 1 or less Combat Power.'),
+
+  C('ino', 'Ino', 'Control', 2, 2, null, 'Team 10', 'reveal', 'On Reveal: swap sides with the weakest enemy card here.'),
+  C('shikamaru', 'Shikamaru', 'Control', 3, 2, null, 'Team 10', 'reveal', 'On Reveal: your opponent can’t play cards here next turn.'),
+  C('yamato', 'Yamato', 'Control', 3, 3, 'Earth', null, 'reveal', 'On Reveal: add a 0-Combat Power Wood Wall to your opponent’s side here. Add a second if you have another Earth or Water card here.'),
+  C('temari', 'Temari', 'Control', 3, 4, 'Wind', 'Sand Siblings', 'reveal', 'On Reveal: move a random enemy card here to another location.'),
+  C('gaara', 'Gaara', 'Control', 4, 5, 'Wind', 'Sand Siblings', 'ongoing', 'Ongoing: your opponent can’t destroy, move or weaken your cards here.'),
+  C('danzo', 'Danzo', 'Control', 4, 5, 'Wind', null, 'reveal', 'On Reveal: switch off the Jutsu of the highest-Cost enemy card here.'),
+
+  C('yugito', 'Yugito', 'Ramp', 2, 2, 'Fire', null, 'reveal', 'On Reveal: +1 Chakra next turn.'),
+  C('bee', 'Killer Bee', 'Ramp', 3, 3, 'Lightning', 'Cloud', 'reveal', 'On Reveal: +2 Chakra next turn.'),
+  C('choji', 'Choji', 'Ramp', 4, 4, 'Earth', 'Team 10', 'transform', 'Transform: if you end a turn with unspent Chakra, become Butterfly Choji, with 8 Combat Power.'),
+  C('gaara1', 'Gaara (Part 1)', 'Ramp', 4, 4, 'Wind', 'Sand Siblings', 'transform', 'Transform: after you play a 6-Cost card, become One-Tail Shukaku, with 10 Combat Power.', { char: 'gaara', short: 'Gaara P1' }),
+  C('raikage', 'Fourth Raikage', 'Ramp', 5, 9, 'Lightning', 'Cloud', null, '', { short: '4th Raikage' }),
+  C('narutok', 'Naruto (Kurama Mode)', 'Ramp', 6, 9, 'Wind', 'Team 7', 'reveal', 'On Reveal: your cards at each other location get +1 Combat Power.', { char: 'naruto', short: 'Naruto KM' }),
+
+  C('shisui', 'Shisui', 'Move', 2, 2, 'Fire', 'Uchiha', 'move', 'Move: you can move this once. Substitution: the first time this would be destroyed, it moves to another location with +2 Combat Power instead.'),
+  C('lee', 'Rock Lee', 'Move', 2, 2, null, 'Team Guy', 'transform', 'Transform: the first time this moves, become Gates Open Lee, with 6 Combat Power.'),
+  C('haku', 'Haku', 'Move', 2, 2, 'Water', null, 'reveal', 'On Reveal: move the last card you played at another location to here and give it +1 Combat Power.'),
+  C('minato', 'Minato', 'Move', 4, 5, 'Lightning', 'Hokage', 'move', 'Move: you can move this once each turn. When it moves, it gets +1 Combat Power.'),
+  C('guy', 'Might Guy', 'Move', 5, 7, null, 'Team Guy', 'activate', 'Activate: move to another location and get +4 Combat Power.'),
+  C('obito', 'Obito', 'Move', 5, 6, 'Fire', 'Uchiha', 'reveal', 'On Reveal: move your other cards here to other locations with room and give each +2 Combat Power.'),
+];
+
+// Transformed versions. They keep their team and nature and don't count as extra cards.
+const F = (id, from, name, power, short) => { const b = CARDS.find(c => c.id === from); return { ...b, id, name, short, power, kw: null, text: '', form: from }; };
+const FORMS = [F('kimimaro2', 'kimimaro', 'Curse Mark Kimimaro', 9, 'Kimimaro CM'), F('choji2', 'choji', 'Butterfly Choji', 8, 'Choji BM'), F('gaara2', 'gaara1', 'One-Tail Shukaku', 10, 'Shukaku'), F('lee2', 'lee', 'Gates Open Lee', 6, 'Lee GO')];
+// Extra cards: they can't go in a bingo book. trap = sits on the enemy side and never counts as that player's own card.
+const T = (id, name, power, nature, extra) => ({ id, name, char: id, cost: null, power, nature, team: null, kw: null, text: '', token: true, ...extra });
+const TOKENS = [
+  T('zclone', 'Zetsu Clone', 2, 'Earth'), T('paper', 'Paper Clone', 2, 'Wind'), T('toad', 'Toad', 4, 'Fire'), T('sclone', 'Shadow Clone', 1, 'Wind', { short: 'Clone' }), T('insect', 'Insect', 1, null), T('akamaru', 'Akamaru', 3, 'Earth'),
+  T('crow', 'Crow', 2, null, { cost: 1 }), T('blackant', 'Black Ant', 2, null, { cost: 1 }), T('wall', 'Wood Wall', 0, null, { trap: true }), T('snake', 'Giant Snake', 3, null, { short: 'Snake' }),
+];
+
+const S = (id, name, tier, text, a, b) => ({ id, name, tier, text, a, b });
+const STAGES = [
+  S('leaf', 'Hidden Leaf Village', 'place', 'Cards here have +1 Combat Power.', '#5c9a45', '#2f5a34'),
+  S('myoboku', 'Mount Myoboku', 'place', 'Extra cards here have +2 Combat Power.', '#7aa83a', '#3a6b5b'),
+  S('rain', 'Hidden Rain Village', 'place', 'Cards here have -1 Combat Power.', '#5d7488', '#2b3a4c'),
+  S('valley', 'Valley of the End', 'place', 'The first card each player plays here is destroyed.', '#3f8a94', '#29475c'),
+  S('uchiha', 'Uchiha Hideout', 'place', 'On Reveal Jutsu happen twice here.', '#a8382f', '#3e1a24'),
+  S('mist', 'Hidden Mist Village', 'place', 'On Reveal Jutsu don’t happen here.', '#7d97a3', '#435c6b'),
+  S('hyuga', 'Hyuga Compound', 'place', 'Ongoing cards here have +2 Combat Power.', '#8f86b8', '#4b4672'),
+  S('forest', 'Forest of Death', 'place', 'When this opens, add a 3-Combat Power Giant Snake to each side.', '#4a7a3a', '#1f3a26'),
+  S('chunin', 'Chunin Exam Arena', 'place', 'Only cards that cost 1 to 3 can be played here.', '#b98a4a', '#6b4a2a'),
+  S('training', 'Training Ground', 'place', 'If you play a card here, get +1 Chakra next turn.', '#6f9a4f', '#7a5a32'),
+  S('office', 'Hokage’s Office', 'place', 'The first time you play a card here, draw a card.', '#c4562f', '#6f2a22'),
+  S('kamui', 'Kamui Dimension', 'place', 'No cards can be played here after turn 4.', '#5a5678', '#24223a'),
+  S('orochi', 'Orochimaru’s Hideout', 'place', 'After turn 4, each player returns one of their destroyed cards here at random.', '#7a5a8a', '#3a2a48'),
+  S('fire', 'Land of Fire', 'place', 'Fire cards here have +2 Combat Power.', '#d8642c', '#7a2a1c'),
+  S('bridge', 'Great Naruto Bridge', 'mission', 'Mission: have the most cards here.', '#4f86a8', '#2c4f6b'),
+  S('bell', 'Bell Test', 'mission', 'Mission: have the most members of one team here.', '#4f9a5a', '#2a5a3a'),
+  S('summit', 'Five Kage Summit', 'mission', 'Mission: have the single strongest card here.', '#6a8ab0', '#39496b'),
+  S('akatsuki', 'Akatsuki Hideout', 'mission', 'Mission: have the lowest Combat Power here, with at least one card.', '#8a2a2f', '#2a1218'),
+  S('trial', 'Mount Myoboku Trial', 'mission', 'Mission: have the most different chakra natures here.', '#8aa040', '#4a5a2a'),
+];
+
+const by = (...s) => CARDS.filter(c => s.includes(c.style)).map(c => c.id);
+const DECKS = [
+  { id: 'destroy', name: 'Eternal Sacrifice', style: 'Destroy and Swarm', plan: 'Make cheap clones and insects, then destroy them for value and finish with Pain.', face: 'pain', cards: by('Destroy', 'Swarm') },
+  { id: 'discard', name: 'Curse Mark', style: 'Discard and Ramp', plan: 'Throw Kimimaro away to transform him, and use extra Chakra to reach Orochimaru early.', face: 'orochimaru', cards: by('Discard', 'Ramp') },
+  { id: 'ongoing', name: 'Eyes of the Clan', style: 'Ongoing and Move', plan: 'Stack Ongoing bonuses, then move Lee, Minato and Guy where they’re needed.', face: 'madara', cards: by('Ongoing', 'Move') },
+  { id: 'weaken', name: 'Shadow and Poison', style: 'Weaken and Control', plan: 'Shrink the enemy cards, hide your real strength and lock the location down.', face: 'itachi', cards: by('Weaken', 'Control') },
+  { id: 'reveal', name: 'Will of Fire', style: 'On Reveal and Swarm', plan: 'Chain On Reveal Jutsu, copy the best one with Kakashi and count your natures with Hiruzen.', face: 'kakashi', cards: [...by('On Reveal'), 'naruto1', 'kabuto', 'kiba', 'kisame', 'yugito', 'temari'] },
+];
+
+// Art: drop a png, webp or jpg in public/img named after the card (hiashi.png, shadow-clone.png). Capitals, spaces and dashes don't matter.
+// An uploaded png or jpg wins over the webp that ships with the game.
+function art() {
+  const key = s => s.toLowerCase().replace(/[^a-z0-9]/g, ''), files = {}, out = {};
+  const rank = f => /\.webp$/i.test(f) ? 1 : /\.svg$/i.test(f) ? 0 : 2;
+  for (const f of require('fs').readdirSync(require('path').join(__dirname, '../public/img'))) { const m = f.match(/^(.+)\.(png|webp|jpe?g|svg)$/i); if (!m) continue; const k = key(m[1]); if (!files[k] || rank(f) > rank(files[k])) files[k] = f; }
+  for (const c of [...CARDS, ...FORMS, ...TOKENS]) { const o = [files[key(c.name)], files[c.id]].filter(Boolean).sort((a, b) => rank(b) - rank(a)); out[c.id] = o[0] || 'missing.svg'; }
+  return out;
+}
+
+const byId = {}; for (const c of [...CARDS, ...FORMS, ...TOKENS]) byId[c.id] = c;
+const stageById = {}; for (const s of STAGES) stageById[s.id] = s;
+const validDeck = d => Array.isArray(d) && d.length === RULES.deckSize && new Set(d).size === d.length && d.every(id => CARDS.some(c => c.id === id));
+module.exports = { RULES, RANKS, TEAM_BONUS, CARDS, FORMS, TOKENS, STAGES, DECKS, byId, stageById, validDeck, art };

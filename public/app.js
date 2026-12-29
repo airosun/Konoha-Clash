@@ -1,1795 +1,327 @@
-// Shinobi Showdown — hot-seat / vs CPU / online client.
-import { SHINOBI, SHINOBI_BY_ID, SUBSTITUTIONS, COST_CAP } from './data/shinobi.js';
-import { NATURE_LABELS, KEKKEI_GENKAI, BASIC_NATURES as CYCLE_NATURES, AMPLIFIED_BY, advantage } from './engine/natures.js';
-import * as E from './engine/battle.js';
-import { chooseActions, chooseActionsSmart, buildCpuTeam } from './engine/ai.js';
-import { randomTeam } from './engine/teams.js';
-import * as FX from './fx.js';
-import { playJutsu, playDecoy, poof, logSubstitute, poisonBubbles, CURSE_MARK, SHARINGAN, TSUKUYOMI_MOON } from './anim.js';
+'use strict';
+const $ = s => document.querySelector(s), app = $('#app');
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const store = { get(k, d) { try { const v = JSON.parse(localStorage.getItem('kc.' + k)); return v ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('kc.' + k, JSON.stringify(v)); } catch {} } };
+let pid = store.get('pid'); if (!pid) { pid = Date.now().toString(36) + Math.random().toString(36).slice(2, 12); store.set('pid', pid); }
+let D, card = {}, stage = {}, sock, st = null, page = 'home';
+let acct = { on: false, user: null }, myDecks = store.get('decks', []), chosen = store.get('chosen', 'destroy'), foeDeck = '', edit = null, filter = 'All', tab = 'decks';
+let staged = [], playing = null, shown = '', fast = false, popCard = null, waiting = false;
 
-const app = document.getElementById('app');
-const tip = document.getElementById('tooltip');
-const topinfo = document.getElementById('topinfo');
+const allDecks = () => [...D.decks, ...myDecks];
+const deckOf = id => allDecks().find(d => d.id === id) || D.decks[0];
+const full = d => d.cards.length === D.rules.deckSize;
+function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 2800); }
+function go(p) { page = p; render(); scrollTo(0, 0); }
 
-const S = {
-  screen: 'title',          // title | builder | pass | battle | dex | lobby
-  dex: { mode: 'shinobi', id: null, era: 'all', query: '', sort: 'roster', tf: false, from: 'title', jid: null, jquery: '', jcat: 'all', jsort: 'name' },
-  phase: null,              // select | play | over
-  mode: null,               // hotseat | cpu | online
-  cpuLevel: (() => { try { return localStorage.getItem('ss-cpu') || 'hard'; } catch { return 'hard'; } })(), // hard | normal
-  me: 0,                    // online: which side this browser plays
-  net: null,                // online connection state (see Online section)
-  names: ['Player 1', 'Player 2'],
-  specs: [null, null],
-  builder: null,
-  battle: null,
-  choices: [{}, {}],
-  order: [0, 1],
-  step: 0,
-  side: 0,                  // side choosing orders
-  actor: null,
-  pending: null,
-  preview: null,
-  view: null,               // snapshot shown during playback
-  logShown: 0,
-  speed: Number(localStorage.getItem('ss-speed')) || 1, // duration multiplier: 1 = 1×, 0.5 = 2×, 0.25 = 4×
-  skip: false,
-  showRules: false,
-  sprites: {},
-  layout: { sprites: {}, faces: {} }, // per-character size / position / portrait zoom (Character Layout module)
-  msg: null,
-};
-
-fetch('data/layout.json').then((r) => (r.ok ? r.json() : null)).then((l) => {
-  if (!l) return;
-  S.layout = { sprites: l.sprites || {}, faces: l.faces || {} };
-  if (S.screen !== 'title' && !(S.screen === 'battle' && S.phase === 'play')) { render(); if (S.screen === 'battle') syncField(); }
-}).catch(() => {});
-fetch('sprites/manifest.json').then((r) => r.json()).then((m) => {
-  S.sprites = m.sprites || {};
-  for (const a of Object.values(S.sprites)) for (const f of [a.front, a.transform]) if (f) new Image().src = `sprites/${f}`; // preload
-  if (S.screen !== 'title' && !(S.screen === 'battle' && S.phase === 'play')) { render(); if (S.screen === 'battle') syncField(); }
-}).catch(() => {});
-
-// ---------------------------------------------------------------- helpers
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const pct = (a, b) => Math.max(0, Math.min(100, (100 * a) / Math.max(1, b)));
-const priLabel = (p) => (p >= 4 ? 'Stance' : p > 0 ? `+${p}` : `${p}`);
-const TARGET_LABEL = { enemy: '1 enemy', allEnemies: 'All enemies', self: 'Self', ally: '1 ally', allAllies: 'All allies' };
-const STATUS_LABEL = { burn: 'BRN', poison: 'PSN', paralyze: 'PAR', bind: 'BND', genjutsu: 'GEN', exhausted: 'EXH' };
-const STATUS_NAME = { burn: 'Burned', poison: 'Poisoned', paralyze: 'Paralyzed', bind: 'Bound', genjutsu: 'Genjutsu', exhausted: 'Exhausted' };
-const STATUS_COLOR = { burn: '#e4572e', poison: '#9b5de5', paralyze: '#e0c020', bind: '#8a6cc4', genjutsu: '#c77dff' };
-const hpColor = (p) => (p > 50 ? '#3ddc84' : p > 20 ? '#ffcc4d' : '#ff5c5c');
-const natColor = (n) => (n ? FX.NATURE_COLOR[n] || '#8c93a8' : '#c94a3a');
-// light chip colours (Yang, Ice, Explosion, Dust…) get dark text so they stay readable
-const isLight = (hex) => { const v = parseInt(hex.slice(1), 16); return 0.299 * (v >> 16) + 0.587 * ((v >> 8) & 255) + 0.114 * (v & 255) > 170; };
-const natChip = (n) => (n ? `<span class="nat${isLight(natColor(n)) ? ' light' : ''}" style="--c:${natColor(n)}">${NATURE_LABELS[n] || n}</span>` : '');
-const sideName = (side) => esc(S.names[side]);
-
-function initials(name) {
-  const base = name.replace(/\s*\(.*\)/, '').split(/\s+/);
-  return (base[0][0] + (base[1] ? base[1][0] : base[0][1] || '')).toUpperCase();
+// ---------- card markup ----------
+const NATURE = { Fire: '#c2452b', Wind: '#3f8f5c', Lightning: '#b8891a', Earth: '#8a6238', Water: '#2f6fae' }, NONE = '#596273';
+const rankOf = p => D.ranks.find(r => p >= r.min);
+const nameOf = id => card[id].short || card[id].name;
+function cardHTML(id, o = {}) {
+  const d = card[id], p = o.p ?? d.power, diff = p - d.power;
+  return `<div class="card ${d.token ? 'extra' : ''} ${/svg$/.test(D.art[id]) ? 'drawn' : ''} ${id === 'sclone' || id === 'zclone' ? 'copy' : ''} ${o.cls || ''}" style="--c:${NATURE[d.nature] || NONE}"><img src="img/${D.art[id]}" alt="" draggable="false">` +
+    (o.cost !== undefined && o.cost !== null ? `<span class="cost">${o.cost}</span>` : '') + (o.muted ? `<span class="mut">${ICON.close}</span>` : '') + (o.mask ? `<span class="eye">${ICON.eye}</span>` : '') + (o.can ? `<span class="can">${o.can === 'mv' ? ICON.move : ICON.act}</span>` : '') + (o.tag ? `<span class="tag">${o.tag}</span>` : '') +
+    `<span class="pow r-${rankOf(p).id} ${diff > 0 ? 'hi' : diff < 0 ? 'lo' : ''}">${p}</span>${d.nature ? `<span class="nat">${NAT[d.nature]}</span>` : ''}<span class="nm">${esc(nameOf(id))}</span></div>`;
 }
-const SHORT = { Rock: 'Lee', Might: 'Guy', Sakon: 'Sakon', Zabuza: 'Zabuza' };
-/** Short display name: first name, except where people use another (Lee, Guy). */
-function shortName(name) {
-  const w = name.replace(/\s*\(.*\)/, '').split(' ');
-  return SHORT[w[0]] || w[0];
+const textOf = id => card[id].text || (card[id].form ? 'A transformed card. No other Jutsu.' : card[id].token ? 'An extra card with no Jutsu.' : 'No Jutsu, just strength.');
+function sheet(html) { const e = $('#sheet'); e.classList.remove('pop'); popCard = null; e.innerHTML = `<div role="dialog" aria-modal="true">${html}</div>`; e.hidden = false; const b = e.querySelector('button'); if (b) b.focus(); }
+const closeSheet = () => { $('#sheet').hidden = true; $('#sheet').classList.remove('pop'); popCard = null; };
+const head = t => `<div class="sheetTop"><h2>${t}</h2><button class="iconBtn" data-act="close" aria-label="Close">${ICON.close}</button></div>`;
+// The card lifts to the middle of the screen, spins, and lands on its back, where the ability is written.
+function cardPop(id, o = {}, actions = '', from = null) {
+  const d = card[id], e = $('#sheet'), p = o.p ?? d.power, kw = { reveal: 'On Reveal', ongoing: 'Ongoing', destroyed: 'When Destroyed', activate: id === 'itachi' ? 'Genjutsu and Activate' : 'Activate', end: 'End of Turn', transform: 'Transform', genjutsu: 'Genjutsu', move: 'Move' }[d.kw];
+  const notes = [o.mask && `Your opponent sees this as ${esc(card[o.mask].name)}.`, o.muted && 'Its Jutsu has been switched off.', o.fog && 'Genjutsu here: this Combat Power may be false.', p !== d.power && `Printed Combat Power is ${d.power}.`].filter(Boolean);
+  const facts = [d.token ? 'Extra card' : null, d.cost !== null ? `Cost ${o.cost ?? d.cost}` : null, `Combat Power ${p}`, rankOf(p).name].filter(Boolean);
+  e.innerHTML = `<div role="dialog" aria-modal="true" aria-label="${esc(d.name)}"><button class="flipper" data-act="turn" aria-label="Flip the card"><span class="face front">${cardHTML(id, { p, muted: o.muted, cost: o.cost ?? d.cost })}</span>
+    <span class="face rear" style="--c:${NATURE[d.nature] || NONE}"><span class="rearTop"><b>${esc(d.name)}</b>${facts.map(f => `<i>${f}</i>`).join('')}</span>${kw ? `<span class="kw">${kw}</span>` : ''}<span class="txt">${esc(textOf(id).replace(/^(On Reveal|Ongoing|When Destroyed|End of Turn|Transform|Activate|Move|Genjutsu): /, '').replace(/^./, c => c.toUpperCase()))}</span>${notes.map(n => `<span class="note">${n}</span>`).join('')}<span class="traits">${d.nature ? `<i>${NAT[d.nature]}${d.nature}</i>` : ''}${d.team ? `<i>${ICON.team}${esc(d.team)}</i>` : ''}</span><img src="img/${D.art[id]}" alt=""></span></button>
+    <div class="btns">${actions}<button class="btn" data-act="close">Close</button></div></div>`;
+  e.hidden = false; e.classList.add('pop'); popCard = o.hand || null;
+  const f = e.querySelector('.flipper'), r = f.getBoundingClientRect(), q = from && from.getBoundingClientRect();
+  f.classList.add('back-up');
+  if (!calm.matches) f.animate([{ transform: q ? `perspective(1100px) translate(${q.left + q.width / 2 - r.left - r.width / 2}px, ${q.top + q.height / 2 - r.top - r.height / 2}px) scale(${q.width / r.width}) rotateY(0)` : 'perspective(1100px) scale(.3) rotateY(0)' }, { transform: 'perspective(1100px) scale(1.04) rotateY(0)', offset: .32 }, { transform: 'perspective(1100px) scale(1.04) rotateY(20deg)', offset: .45 }, { transform: 'perspective(1100px) scale(1) rotateY(540deg)' }], { duration: 950, easing: 'ease-in-out' });
+  e.querySelector('.btns .btn:not([disabled])').focus({ preventScroll: true });
 }
-function formTag(name) { const m = name.match(/\((.*)\)/); return m ? m[1] : ''; }
-function badge(def, cls = '', transformed = false) {
-  const c1 = natColor(def.natures.primary);
-  const c2 = def.natures.secondary ? natColor(def.natures.secondary) : '#3a2a2a';
-  const art = S.sprites[def.id];
-  const P = art && portraitOf(def.id, transformed);
-  if (P) return `<div class="badge face ${cls}" style="--c1:${c1};--c2:${c2}"><img ${P.full ? 'class="full" ' : ''}src="sprites/${esc(P.src)}" alt="${esc(def.name)}" loading="lazy" style="${P.style}"></div>`;
-  return `<div class="badge ${cls}" style="--c1:${c1};--c2:${c2}">${initials(def.name)}</div>`;
+function help() {
+  const list = k => D.stages.filter(x => x.tier === k).map(x => `<li><b>${x.name}:</b> ${x.text.replace('Mission: ', '').replace(/^./, c => c.toUpperCase())}</li>`).join('');
+  sheet(head('How to play') + `<ul><li><b>Hold two of the three locations after turn 6.</b> The higher total Combat Power holds a location, unless it’s a mission. If locations are tied, total Combat Power across the board decides.</li><li>You get 1 Chakra on turn 1, 2 on turn 2, up to 6. Most unspent Chakra is lost.</li><li>Both players choose at once. Cards flip after you both end the turn, and whoever is winning flips first.</li><li>Each side of a location holds 4 cards.</li><li>Drag a card to a location, or tap it to read it and choose where to play it. You can take it back until you end your turn.</li><li>Cards with a glowing corner can move or activate this turn. Tap one to use it. Moves happen before any cards flip.</li></ul>
+  <h3>Jutsu</h3><ul><li><b>On Reveal</b> happens once, when the card flips.</li><li><b>Ongoing</b> is active while the card is in play.</li><li><b>Activate</b> is used once, on any turn after the card is played.</li><li><b>End of Turn</b> repeats every turn.</li><li><b>Transform</b> turns a card into a stronger form for good.</li><li><b>Genjutsu</b> shows your opponent something false. The real Combat Power always counts.</li><li><b>Extra cards</b> are clones, summons and other cards that didn’t start in a bingo book. A Wood Wall never counts as your own card.</li></ul>
+  <h3>Teams</h3><p>Two teammates at one location get +1 Combat Power each. Three or more get +2 each. Versions of the same character count as one teammate, and extra cards don’t count.</p>
+  <h3>Ninja Rank</h3><ul class="ranks">${D.ranks.slice().reverse().map((x, i, a) => `<li><span class="pow r-${x.id}">${i ? x.min : 1}</span>${x.name}, ${i === a.length - 1 ? `${x.min} or more` : i ? `${x.min} to ${a[i + 1].min - 1}` : '1 or less'}</li>`).join('')}</ul>
+  <h3>Chakra natures</h3><p class="natures">${Object.keys(NAT).map(k => `<i style="--c:${NATURE[k]}">${NAT[k]}${k}</i>`).join('')}</p>
+  <h3>Locations</h3><ul>${list('place')}</ul><h3>Missions</h3><p>These have their own way to win. Ties go to higher total Combat Power, and a match has one mission at most.</p><ul>${list('mission')}</ul>`);
 }
-// size / position on the field and portrait framing, set in the Character Layout module
-// Sprite settings are per side ("<id>[:tf]:you" / ":foe", left/right as seen on screen);
-// an older shared "<id>[:tf]" entry covers a side with none of its own (its left/right mirrors on your side).
-function artStyle(id, tf, back) {
-  const side = back ? 'you' : 'foe';
-  const all = S.layout.sprites;
-  let L = {}; let own = true;
-  for (const k of tf ? [`${id}:tf`, id] : [id]) {
-    if (all[`${k}:${side}`]) { L = all[`${k}:${side}`]; break; }
-    if (all[k]) { L = all[k]; own = false; break; }
+
+// ---------- menu pages ----------
+function home() {
+  return `<div class="home"><div class="title"><h1>Konoha<br>Clash</h1><p>Hold two of three locations. Six turns, and both players choose at once.</p></div>
+  <div class="nameRow"><label for="name">Your name</label><input id="name" maxlength="14" autocomplete="off" placeholder="Player" value="${esc(store.get('name', ''))}"></div>
+  ${acctLine('home')}
+  <nav class="menu"><button class="tile tCpu" data-go="cpu"><b>Play the CPU</b><span>Test a bingo book right away</span><img src="img/${D.art.narutok}" alt=""></button>
+  <button class="tile tRoom" data-go="room"><b>Play a friend</b><span>Share a 4-letter room code</span><img src="img/${D.art.sasuke}" alt=""></button>
+  <button class="tile tDeck" data-go="decks"><b>Cards and bingo books</b><span>See all ${D.cards.length} cards, build your own 12</span><img src="img/${D.art.kakashi}" alt=""></button></nav></div>`;
+}
+// ---------- accounts ----------
+// Signed out: decks live in this browser. Signed in: they live in the account, and any built here beforehand move over.
+async function api(path, method = 'GET', body) {
+  let r, j = {};
+  try { r = await fetch(path, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body && JSON.stringify(body), credentials: 'same-origin' }); j = await r.json(); } catch { throw new Error('No connection to the server. Try again in a moment.'); }
+  if (!r.ok) { if (r.status === 401 && acct.user) { acct.user = null; myDecks = tidy(store.get('decks', [])); render(); } throw new Error(j.error || 'That didn’t work. Try again.'); }
+  return j;
+}
+const tidy = l => (Array.isArray(l) ? l : []).filter(d => d && Array.isArray(d.cards)).map(d => ({ id: String(d.id), name: String(d.name || 'My bingo book'), cards: d.cards.filter(c => card[c]) }));
+async function signedIn(user, decks) {
+  const mine = tidy(store.get('decks', [])), left = []; acct.user = user; myDecks = tidy(decks);
+  for (const d of mine) { try { await api('/api/account/decks/' + encodeURIComponent(d.id), 'PUT', d); myDecks = myDecks.filter(x => x.id !== d.id).concat(d); } catch { left.push(d); } }
+  store.set('decks', left);
+  if (!store.get('name', '')) store.set('name', user.name);
+  return { moved: mine.length - left.length, left: left.length };
+}
+async function putDeck(d) {
+  if (acct.user) await api('/api/account/decks/' + encodeURIComponent(d.id), 'PUT', { name: d.name, cards: d.cards });
+  const k = myDecks.findIndex(x => x.id === d.id); if (k < 0) myDecks.push(d); else myDecks[k] = d;
+  if (!acct.user) store.set('decks', myDecks);
+}
+async function dropDeck(id) { if (acct.user) await api('/api/account/decks/' + encodeURIComponent(id), 'DELETE'); myDecks = myDecks.filter(x => x.id !== id); if (!acct.user) store.set('decks', myDecks); }
+const acctLine = where => !acct.on ? '' : `<div class="acct ${where}Acct">${acct.user ? `<span>Signed in as <b>${esc(acct.user.name)}</b></span><button class="btn" data-act="logout">Sign out</button>` : `<span>${where === 'home' ? 'Keep your bingo books on any device.' : 'Bingo books you build are only saved in this browser.'}</span><button class="btn" data-act="signin">Sign in</button>`}</div>`;
+function acctSheet(isNew) {
+  sheet(head(isNew ? 'Create an account' : 'Sign in') + `<form id="acctForm" data-new="${isNew ? 1 : ''}"><label for="acName">Name</label><input id="acName" name="username" maxlength="14" autocomplete="username" autocapitalize="off" spellcheck="false" required>
+  <label for="acPass">Password</label><input id="acPass" name="password" type="password" maxlength="128" ${isNew ? 'minlength="8" autocomplete="new-password"' : 'autocomplete="current-password"'} required>${isNew ? '<p class="hint">At least 8 characters. There’s no email reset, so save it somewhere safe.</p>' : ''}
+  <p class="err" id="acErr" role="alert"></p><button class="btn go">${isNew ? 'Create account' : 'Sign in'}</button></form><button class="btn swap" data-act="${isNew ? 'signin' : 'signup'}">${isNew ? 'I already have an account' : 'Create an account'}</button>`);
+  $('#acName').focus();
+}
+async function sendAcct(f) {
+  const b = f.querySelector('button'), name = f.username.value, password = f.password.value; b.disabled = true; $('#acErr').textContent = '';
+  try {
+    const r = await api(f.dataset.new ? '/api/account/signup' : '/api/account/login', 'POST', { name, password }), m = await signedIn(r.user, r.decks);
+    closeSheet(); toast(m.left ? `Signed in, but ${m.left} bingo book${m.left > 1 ? 's' : ''} from this browser couldn’t be moved.` : m.moved ? `Signed in. ${m.moved} bingo book${m.moved > 1 ? 's' : ''} moved to your account.` : `Signed in as ${r.user.name}.`); render();
+  } catch (e) { const er = $('#acErr'); if (er) er.textContent = e.message; b.disabled = false; }
+}
+const topBar = (t, back = 'home') => `<div class="top"><button class="iconBtn" data-go="${back}" aria-label="Back">${ICON.back}</button><h1>${t}</h1><button class="iconBtn" data-act="help" aria-label="How to play">${ICON.help}</button></div>`;
+function deckTile(d, tools) {
+  const f = card[d.face || d.cards[0]] || card.naruto1, own = !d.plan;
+  return `<div class="deckWrap"><button class="deck ${!tools && chosen === d.id ? 'on' : ''}" data-deck="${esc(d.id)}" ${!tools ? `aria-pressed="${chosen === d.id}"` : ''}><h3>${esc(d.name)}</h3><em>${own ? `${d.cards.length} of 12 cards` : d.style}</em><p>${own ? esc(d.cards.slice(0, 5).map(c => nameOf(c)).join(', ')) + (d.cards.length > 5 ? '…' : '') : d.plan}</p><span class="face" style="background:${NATURE[f.nature] || NONE}"><img src="img/${D.art[f.id]}" alt=""></span></button>
+  ${tools ? `<div class="deckTools"><button data-copy="${esc(d.id)}">${ICON.cards}Copy</button>${own ? `<button data-edit="${esc(d.id)}">${ICON.edit}Edit</button><button data-del="${esc(d.id)}">${ICON.trash}Delete</button>` : ''}</div>` : ''}</div>`;
+}
+const deckPicker = () => `<div class="decks">${allDecks().filter(full).map(d => deckTile(d)).join('')}</div>`;
+function cpuPage() { return `<div class="page">${topBar('Play the CPU')}<h2 class="sec">Your bingo book</h2>${deckPicker()}<h2 class="sec"><label for="foeDeck">CPU’s bingo book</label></h2><select id="foeDeck"><option value="">Random</option>${D.decks.map(d => `<option value="${d.id}" ${foeDeck === d.id ? 'selected' : ''}>${d.name} (${d.style})</option>`).join('')}</select><div class="stick"><button class="btn go" data-act="cpu">Start match</button></div></div>`; }
+function roomPage() { return `<div class="page">${topBar('Play a friend')}<div class="split"><div><h2 class="sec">Host</h2><button class="btn go" data-act="create">Create a room</button></div><form id="joinForm"><h2 class="sec"><label for="code">Join with a code</label></h2><div class="joinRow"><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="ABCD"><button class="btn">Join</button></div></form></div></div>`; }
+function lobby() {
+  const f = st.foe;
+  return `<div class="page"><div class="top"><h1>Room</h1><button class="btn" data-act="leave">Leave</button></div><div class="codeBox"><b>${st.code}</b><button class="btn" data-act="copyCode">Copy code</button></div>
+  <p>${!f ? 'Send that code to your friend. You can pick a bingo book while you wait.' : f.away ? `${esc(f.name)} lost connection. Their seat is held for 5 minutes.` : `${esc(f.name)} ${f.ready ? 'is ready.' : 'is choosing a bingo book.'}`}</p>
+  <h2 class="sec">Your bingo book</h2>${deckPicker()}<div class="stick"><button class="btn ${st.ready ? '' : 'go'}" data-act="ready">${st.ready ? 'Change bingo book' : 'Ready'}</button></div></div>`;
+}
+const tabs = () => `<div class="tabs" role="tablist">${[['decks', 'Bingo books'], ['cards', 'Cards']].map(([k, n]) => `<button role="tab" id="tab-${k}" aria-selected="${tab === k}" aria-controls="panel" data-tab="${k}">${n}</button>`).join('')}</div>`;
+function decksPage() {
+  return `<div class="page">${topBar('Cards and bingo books')}${tabs()}<div id="panel" role="tabpanel" aria-labelledby="tab-${tab}">${tab === 'cards'
+    ? `${filters()}<div class="pool">${pool().map(c => `<button data-card="${c.id}" aria-label="${esc(c.name)}">${cardHTML(c.id, { cost: c.cost })}</button>`).join('')}</div>`
+    : `${acctLine('page')}<button class="btn go" data-act="newDeck">${ICON.plus}Build a bingo book</button>${myDecks.length ? `<h2 class="sec">Your bingo books</h2><div class="decks">${myDecks.map(d => deckTile(d, 1)).join('')}</div>` : ''}<h2 class="sec">Starter bingo books</h2><div class="decks">${D.decks.map(d => deckTile(d, 1)).join('')}</div>`}</div></div>`;
+}
+const groups = ['All', 'Destroy', 'Discard', 'Ongoing', 'On Reveal', 'Swarm', 'Weaken', 'Control', 'Ramp', 'Move'];
+const filters = () => `<div class="filters">${groups.map(g => `<button class="chip ${filter === g ? 'on' : ''}" data-filter="${g}">${g}</button>`).join('')}</div>`;
+const pool = () => D.cards.filter(c => filter === 'All' || c.style === filter).sort((a, b) => a.cost - b.cost || a.name.localeCompare(b.name));
+function editPage() {
+  const n = edit.cards.length;
+  return `<div class="page">${topBar('Build a bingo book', 'decks')}<label for="deckName" class="meta">Bingo book name</label><input id="deckName" maxlength="24" value="${esc(edit.name)}">
+  <h2 class="sec">In this bingo book</h2><div class="pool">${edit.cards.slice().sort((a, b) => card[a].cost - card[b].cost).map(id => `<button data-toggle="${id}" aria-label="Remove ${esc(card[id].name)}">${cardHTML(id, { cost: card[id].cost })}</button>`).join('') || '<p style="grid-column:1/-1">Tap cards below to add them.</p>'}</div>
+  <h2 class="sec">Add cards</h2>${filters()}<div class="pool">${pool().map(c => { const on = edit.cards.includes(c.id); return `<button data-card="${c.id}" aria-label="${esc(c.name)}${on ? ', in this bingo book' : ''}">${cardHTML(c.id, { cost: c.cost, cls: on ? 'in' : '' })}</button>`; }).join('')}</div>
+  <div class="stick"><span class="count">${n} of 12</span><button class="btn go" data-act="saveDeck">${n === 12 ? 'Save bingo book' : 'Save unfinished'}</button></div></div>`;
+}
+
+// ---------- battle ----------
+const view = () => playing ? playing.view : st.view;
+const costIn = (v, u) => v.hand.find(c => c.u === u).cost, plays = () => staged.filter(p => !p.mv && !p.act);
+const energyLeft = v => v.energy - plays().reduce((a, p) => a + costIn(v, p.uid), 0);
+const locked = () => !!playing || st.sent || waiting || st.over;
+const planned = u => staged.find(p => p.uid === u);
+// my cards at location s as they'll be once my plan happens: moves first, then new cards. Might Guy keeps his old slot and books a new one.
+function plan(v, s) {
+  const out = v.stages[s].me.filter(c => { const p = planned(c.u); return !(p && p.mv); }).map(c => { const p = planned(c.u); return p && p.act ? { ...c, plan: p.s === undefined ? 'Activate' : 'Leaving' } : c; });
+  for (const p of staged) if (p.mv && p.s === s) out.push({ ...v.stages.flatMap(t => t.me).find(c => c.u === p.uid), plan: 'Moving' });
+  for (const p of plays()) if (p.s === s) out.push({ ...v.hand.find(c => c.u === p.uid), staged: 1 });
+  for (const p of staged) if (p.act && p.s === s) out.push({ ...v.stages.flatMap(t => t.me).find(c => c.u === p.uid), plan: 'Arriving', up: 1 });
+  return out;
+}
+const spaceAt = (v, s) => 4 - plan(v, s).length;
+const shutTo = (v, s, c) => v.stages[s].no || (v.stages[s].max && c && card[c.i].cost > v.stages[s].max ? 'Only cards that cost 1 to 3 can be played there.' : null);
+const laneName = (v, k) => v.stages[k].id ? stage[v.stages[k].id].name : ['Left location', 'Middle location', 'Right location'][k];
+function battle() {
+  const v = view(), P = playing, lock = locked(), left = lock ? v.energy : energyLeft(v), hot = new Set(P ? P.hot : []);
+  const slot = (c, mine, fog) => { if (!c) return '<div class="slot"></div>'; const h = hot.has(c.u) ? `hot ${P.kind}` : '';
+    if (c.staged) return `<button class="slot" data-staged="${c.u}" aria-label="${esc(card[c.i].name)}, not played yet">${cardHTML(c.i, { p: c.p, cost: c.cost, cls: 'soon' })}</button>`;
+    if (!c.up) return `<div class="slot" data-u="${c.u}"><div class="card back ${mine ? 'mine' : ''}">${LEAF}</div></div>`;
+    const o = { p: c.p, muted: c.m, mask: c.k, can: mine && !lock && !c.plan ? (c.mv ? 'mv' : c.ac ? 'ac' : '') : '', tag: c.plan, cls: c.plan ? 'soon' : fog ? 'fog' : '' };
+    return `<button class="slot ${h}" data-look="${c.i}" data-u="${c.u}" aria-label="${esc(card[c.i].name)}, ${c.p} Combat Power${o.can ? ', can act this turn' : ''}${c.plan ? `, ${c.plan}` : ''}">${cardHTML(c.i, o)}</button>`; };
+  const lanes = v.stages.map((s, k) => {
+    const mine = lock ? s.me : plan(v, k), d = s.id && stage[s.id], opening = P && P.kind === 'stage' && k === v.turn - 1, tot = (n, m, c) => `<span class="tot ${c} ${(c === 'm' ? s.w > 0 : s.w < 0) ? 'win' : ''}">${n}${s.q ? `<small>${{ bridge: 'cards', bell: 'team', summit: 'best', trial: 'natures' }[s.id] ? `${m} ${{ bridge: m === 1 ? 'card' : 'cards', bell: 'in team', summit: 'best', trial: m === 1 ? 'nature' : 'natures' }[s.id]}` : 'lowest wins'}</small>` : ''}</span>`;
+    return `<div class="lane ${opening ? 'lit' : ''} ${s.no && !lock ? 'barred' : ''}" data-lane="${k}"><div class="slots">${[2, 3, 0, 1].map(i => slot(s.foe[i], 0, s.fog)).join('')}</div>
+      <div class="mid">${tot(s.t[1], s.q && s.q[1], 'f')}${d ? `<button class="stage ${d.tier}" data-stage="${d.id}" style="--a:${d.a};--b:${d.b}"><svg viewBox="0 0 64 64" aria-hidden="true">${STAGE_ART[d.id]}</svg><b>${d.name}</b><span>${d.text}</span></button>` : `<div class="stage shut"><b>Hidden</b><span>Opens on turn ${k + 1}</span></div>`}${tot(s.t[0], s.q && s.q[0], 'm')}</div>
+      <div class="slots my">${[0, 1, 2, 3].map(i => slot(mine[i], 1)).join('')}</div></div>`;
+  }).join('');
+  const hand = v.hand.filter(c => lock || !staged.some(p => p.uid === c.u));
+  const info = P ? esc(P.text) : st.sent || waiting ? `Waiting for ${esc(st.foe.name)}.` : st.foe.away ? `${esc(st.foe.name)} lost connection. Their seat is held for 5 minutes.` : st.foeSent ? `${esc(st.foe.name)} is ready.` : v.charge ? `Your next On Reveal card gets +${v.charge} Combat Power.` : v.first ? 'Your cards flip first this turn.' : `${esc(st.foe.name)}’s cards flip first this turn.`;
+  const lines = logLines(), last = lines.filter(l => l.text).pop();
+  const nPlay = plays().length, nMove = staged.length - nPlay, parts = [nPlay && `${nPlay} card${nPlay > 1 ? 's' : ''}`, nMove && `${nMove} move${nMove > 1 ? 's' : ''}`].filter(Boolean);
+  return `<div class="table"><div class="battle"><div class="bar"><div class="who"><b>${esc(st.foe.name)}</b><small>Hand ${v.foe.hand}, deck ${v.foe.deck}</small></div><span class="turn">Turn ${v.turn} of ${v.last}</span><button class="iconBtn" data-act="help" aria-label="How to play">${ICON.help}</button><button class="iconBtn" data-act="flag" aria-label="Concede">${ICON.flag}</button></div>
+  <div class="lanes">${lanes}</div><div class="info" aria-live="polite">${info}</div>
+  <div class="hand">${hand.map(c => `<button class="hc ${!lock && c.cost > left ? 'no' : ''}" data-hand="${c.u}" aria-label="${esc(card[c.i].name)}, costs ${c.cost}, ${c.p} Combat Power">${cardHTML(c.i, { p: c.p, cost: c.cost })}</button>`).join('')}</div>
+  <div class="foot"><span class="energy" aria-label="${left} Chakra">${ICON.chakra}${left}</span><button class="btn ${lock && !P ? '' : 'go'}" data-act="${P ? 'skip' : st.over ? 'result' : 'end'}" ${!P && !st.over && lock ? 'disabled' : ''}>${P ? 'Skip ahead' : st.over ? 'See result' : st.sent || waiting ? 'Turn sent' : parts.length ? `End turn (${parts.join(', ')})` : 'End turn'}</button><span class="meta">${v.deck} in deck<br><span id="clock"></span></span></div>
+  <button class="strip" data-act="log">${ICON.log}<b>Turn log</b><span>${last ? esc(last.text) : 'Nothing yet'}</span></button></div><aside class="logSide" aria-label="Turn log"><h2>Turn log</h2>${logHTML(lines)}</aside></div>`;
+}
+function result() {
+  const v = st.view, r = st.result;
+  sheet(`<div class="res ${r}"><h2>${{ win: 'You win!', lose: 'Defeat', draw: 'Draw' }[r]}</h2><p>${st.conceded === 'foe' ? `${esc(st.foe.name)} conceded.` : st.conceded === 'me' ? 'You conceded.' : 'Your Combat Power is on the left.'}</p>
+  <div class="rows">${v.stages.map(s => `<div><span>${s.id ? stage[s.id].name : 'Hidden location'}</span><b style="color:var(--${s.w > 0 ? 'good' : s.w < 0 ? 'bad' : 'soft'})">${s.t[0]} to ${s.t[1]}${s.q ? ` <small>${s.w > 0 ? 'Mission won' : s.w < 0 ? 'Mission lost' : 'Tied'}</small>` : ''}</b></div>`).join('')}</div>
+  <div class="btns"><button class="btn go" data-act="again" ${st.again ? 'disabled' : ''}>${st.again ? `Waiting for ${esc(st.foe.name)}` : st.foeAgain ? `${esc(st.foe.name)} wants a rematch. Accept` : 'Rematch'}</button>${st.cpu ? '' : '<button class="btn" data-act="redeck">Change bingo books</button>'}<button class="btn" data-act="close">Look at the board</button><button class="btn" data-act="leave">Leave</button></div></div>`);
+}
+// While a turn is playing out, the log only shows what has already been revealed.
+const logLines = () => playing ? st.log.slice(0, playing.n + 1) : st.log;
+function logHTML(lines) {
+  const turns = []; for (const l of lines) { const t = turns[turns.length - 1]; if (t && t.t === l.t) t.l.push(l); else turns.push({ t: l.t, l: [l] }); }
+  return turns.reverse().map(t => `<section><h3>Turn ${t.t}</h3><ul>${t.l.map(l => l.rows ? `<li class="tally">${l.rows.map(x => `<span><i>${esc(x.n)}</i><b class="${x.w > 0 ? 'me' : x.w < 0 ? 'foe' : ''}">${x.t[0]} to ${x.t[1]}</b></span>`).join('')}</li>` : `<li class="${l.w}">${esc(l.text)}</li>`).join('')}</ul></section>`).join('') || '<p>Nothing has happened yet.</p>';
+}
+const cardFace = Object.assign(id => cardHTML(id, { cost: card[id].cost }), { def: id => card[id] });
+const HOLD = { stage: 1250, move: 820, flip: 760, ko: 720, pass: 600, on: 780, fizz: 650, block: 900 };
+async function nap(ms) { if (fast) return; await new Promise(r => { playSteps.wake = r; setTimeout(r, ms); }); while (!fast && !$('#sheet').hidden) await new Promise(r => setTimeout(r, 120)); }   // reading a card or the log pauses the action
+// announce each turn once
+let called = '';
+function callTurn(v) { const k = st.match + ':' + v.turn; if (called === k) return; called = k; turnBanner(v); }
+async function playSteps(steps, prev) {
+  fast = false;
+  for (const s of steps) {
+    if (fast) break;
+    if (s.view.turn !== prev.turn) { playing = { ...s, hot: [], fx: null, kind: '', text: `Turn ${s.view.turn}` }; render(); callTurn(s.view); await nap(1300); if (fast) break; }
+    const info = $('.info'); if (info) info.textContent = s.text;
+    await nap(fxBefore(s)); if (fast) break;
+    const was = snap(); playing = s; render(); fxAfter(s, was, prev, cardFace); prev = s.view;
+    await nap(s.fx && s.fx.card ? 1000 : HOLD[s.kind] || 850);
   }
-  const dx = own || !back ? (L.dx || 0) : -(L.dx || 0);
-  const out = ['transform-origin:50% 100%'];
-  if (back) out.push('transform:scaleX(-1)');
-  const sc = (L.scale ?? 100) / 100;
-  if (sc !== 1) out.push(`scale:${sc}`);
-  if (dx || L.dy) out.push(`translate:${dx}% ${L.dy || 0}%`);
-  return out.join(';');
+  layer.replaceChildren(); playing = null;
 }
-// Portraits. Set in the Character Layout module as a window on the full battle sprite:
-// { fx, fy, fs } = the circle's centre and width, in sprite widths. Older { zoom, cx, cy } / { zoom, x, y }
-// entries reframe the pre-cut face image instead.
-function portraitOf(id, transformed) {
-  const art = S.sprites[id];
-  const tf = !!(transformed && art.transformFace);
-  const face = tf ? art.transformFace : art.face;
-  if (!face) return null;
-  const own = S.layout.faces[tf ? `${id}:tf` : id];
-  if (own && own.fs) {
-    const k = 100 / own.fs;
-    return { full: true, src: tf ? art.transform : art.front, style: `width:${+k.toFixed(2)}%;left:${+(50 - own.fx * k).toFixed(2)}%;top:${+(50 - own.fy * k).toFixed(2)}%` };
-  }
-  const F = own || (tf && S.layout.faces[id] && !S.layout.faces[id].fs ? S.layout.faces[id] : null);
-  return { src: face, style: faceStyle(F) };
+let busy = false;
+// the board just before the first flip: same as the first step, with that step's own card still face down
+function before(v, was) { if (was && playSteps.moves) return { ...was, energy: v.energy }; const up = new Set((was ? was.stages : []).flatMap(t => [...t.me, ...t.foe]).map(c => c.u)); return { ...v, stages: v.stages.map((t, k) => ({ ...t, t: was ? was.stages[k].t : t.t, me: t.me.map(c => up.has(c.u) ? c : { u: c.u, i: c.i, up: 0 }), foe: t.foe.map(c => up.has(c.u) ? c : { u: c.u, up: 0 }) })) }; }
+async function onState(s) {
+  const first = !st, prevMatch = st && st.match, prevPhase = st && st.phase, prevTurn = st && st.view && st.view.turn, was = st && st.view;
+  st = s; waiting = false;
+  if (s.phase !== 'battle') { closeSheet(); shown = ''; staged = []; playing = null; return render(); }
+  const key = s.match + ':' + s.stepTurn;
+  if (s.match !== prevMatch || prevPhase !== 'battle') { closeSheet(); staged = []; if (first && s.stepTurn) shown = key; if (!first) shown = s.match + ':0'; if (!s.stepTurn) shown = key; }
+  if (s.view.turn !== prevTurn || s.sent || s.over) { staged = []; }
+  staged = staged.filter(p => [...s.view.hand, ...s.view.stages.flatMap(t => t.me)].some(c => c.u === p.uid));
+  if (busy) return;
+  if (shown !== key && s.steps.length && !s.conceded) { shown = key; busy = true; const m = s.match; if (popCard) closeSheet(); playSteps.moves = s.steps[0].kind === 'move'; playing = { ...s.steps[0], hot: [], fx: null, text: 'Cards are flipping.', kind: '', view: before(s.steps[0].view, was) }; render(); await playSteps(s.steps, playing.view); busy = false; if (st && st.match !== m) { playing = null; } }
+  render(); if (st && st.over && st.phase === 'battle') result(); else if (st && st.phase === 'battle' && !st.sent) callTurn(st.view);
 }
-function faceStyle(F) {
-  if (!F) return '';
-  const z = (F.zoom ?? 100) / 100;
-  let cx = F.cx ?? 50; let cy = F.cy ?? 50;
-  if (F.x != null || F.y != null) { const f = Math.min(1, 1 / z); cx = (F.x ?? 50) * (1 - f) + 50 * f; cy = (F.y ?? 50) * (1 - f) + 50 * f; }
-  return `transform-origin:50% 50%;transform:scale(${z}) translate(${+(50 - cx).toFixed(2)}%, ${+(50 - cy).toFixed(2)}%)`;
-}
-/** Battle art (front view; your side is mirrored). Falls back to the badge. */
-function sprite(def, back, transformed = false) {
-  const art = S.sprites[def.id];
-  if (art && art.front) {
-    const src = (transformed && art.transform) || art.front;
-    const tf = !!(transformed && art.transform);
-    return `<img class="art" src="sprites/${esc(src)}" data-front="sprites/${esc(art.front)}" data-tf="${art.transform ? `sprites/${esc(art.transform)}` : ''}" data-lid="${def.id}" data-back="${back ? 1 : ''}" alt="${esc(def.name)}" style="${artStyle(def.id, tf, back)}">`;
-  }
-  return badge(def);
-}
-
-function jutsuTip(j, cost) {
-  if (!j) return '';
-  const bits = [j.category, j.power ? `Power ${j.power}` : null, `Chakra ${cost ?? j.cost}`, `Priority ${priLabel(j.priority)}`, TARGET_LABEL[j.target], j.charged ? 'Charged (2 turns)' : null].filter(Boolean);
-  return `<b>${esc(j.name)}</b> ${natChip(j.nature)}<div class="tip-s">${esc(bits.join(' · '))}</div>${esc(j.desc || '')}`;
-}
-const tipAttr = (html) => `data-tip="${esc(html)}"`;
-
-// tooltips
-document.addEventListener('mouseover', (e) => {
-  const el = e.target.closest('[data-tip]');
-  if (!el) { tip.classList.add('hidden'); return; }
-  tip.innerHTML = el.dataset.tip;
-  tip.classList.remove('hidden');
-});
-document.addEventListener('mousemove', (e) => {
-  if (tip.classList.contains('hidden')) return;
-  tip.style.left = `${Math.min(window.innerWidth - tip.offsetWidth - 12, e.clientX + 14)}px`;
-  tip.style.top = `${Math.min(window.innerHeight - tip.offsetHeight - 12, e.clientY + 14)}px`;
-});
-
-// click dispatcher
-document.addEventListener('click', (e) => {
-  const pop = document.getElementById('stPop');
-  if (pop && !e.target.closest('[data-act="statusInfo"]')) pop.style.display = 'none';
-  const el = e.target.closest('[data-act]');
-  if (!el || el.disabled) return;
-  ACTIONS[el.dataset.act]?.(el.dataset.arg, el, e);
-});
-app.addEventListener('input', (e) => {
-  const el = e.target.closest('[data-input]');
-  if (el && el.dataset.input === 'dexSearch') {
-    S.dex[S.dex.mode === 'jutsu' ? 'jquery' : 'query'] = el.value;
-    const pos = el.selectionStart;
-    render();
-    const n = document.getElementById('dexSearch');
-    if (n) { n.focus(); n.setSelectionRange(pos, pos); }
-    return;
-  }
-  if (el && el.dataset.input === 'search') {
-    S.builder.query = el.value;
-    const pos = el.selectionStart;
-    render();
-    const n = document.getElementById('rosterSearch');
-    if (n) { n.focus(); n.setSelectionRange(pos, pos); }
-  }
-});
-app.addEventListener('change', (e) => {
-  const el = e.target.closest('[data-change]');
-  if (el) ACTIONS[el.dataset.change]?.(el.value, el, e);
-});
-document.getElementById('dexBtn').addEventListener('click', () => ACTIONS.openDex());
-// Dex: arrow keys flip through entries
-document.addEventListener('keydown', (e) => {
-  if (S.screen !== 'dex' || e.target.closest('input, select') || !['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
-  const jm = S.dex.mode === 'jutsu';
-  const list = jm ? jdexList() : dexList();
-  const i = list.findIndex((x) => x.id === (jm ? S.dex.jid : S.dex.id));
-  if (i < 0 || !list.length) return;
-  ACTIONS[jm ? 'jdexSel' : 'dexSel'](list[(i + (e.key === 'ArrowRight' ? 1 : -1) + list.length) % list.length].id);
-});
-document.getElementById('menuBtn').addEventListener('click', () => {
-  if (S.screen === 'battle' && S.phase !== 'over' && !confirm('Leave this battle?')) return;
-  if (S.mode === 'online' && S.net?.code && !confirm('Leave this online room?')) return;
-  if (S.mode === 'online') netLeave();
-  S.skip = true; S.screen = 'title'; render();
-});
-
 function render() {
-  tip.classList.add('hidden');
-  topinfo.textContent = S.screen === 'battle' && S.battle ? `${modeLabel()} · Turn ${(S.view || S.battle).turn}` : '';
-  document.getElementById('dexBtn').classList.toggle('hidden', S.screen === 'battle' || S.screen === 'pass' || S.screen === 'dex');
-  document.body.dataset.screen = S.screen;
-  // keep scrolled lists (Dex) where they were
-  const kept = [...app.querySelectorAll('[data-keep-scroll]')].map((el) => [el.dataset.keepScroll, el.scrollTop]);
-  app.innerHTML = SCREENS[S.screen]();
-  for (const [k, top] of kept) { const el = app.querySelector(`[data-keep-scroll="${k}"]`); if (el) el.scrollTop = top; }
-  fitNames(app);
-  FX.applySprites(document.getElementById('arena'));
-  if (S.screen === 'battle') { const lg = document.getElementById('blog'); if (lg) lg.scrollTop = lg.scrollHeight; }
+  if (!D) return;
+  const keep = [...document.querySelectorAll('.filters')].map(e => e.scrollLeft), act = document.activeElement, k = act && ['data-hand', 'data-act', 'data-tab', 'data-filter', 'data-card', 'data-toggle', 'data-deck'].map(a => act.hasAttribute(a) && `[${a}="${CSS.escape(act.getAttribute(a))}"]`).find(Boolean);
+  app.innerHTML = st && st.phase === 'battle' ? battle() : st ? lobby() : { home, cpu: cpuPage, room: roomPage, decks: decksPage, edit: editPage }[page]();
+  document.querySelectorAll('.filters').forEach((e, i) => { e.scrollLeft = keep[i] || 0; });
+  if (k) { const e = app.querySelector(k); if (e) e.focus({ preventScroll: true }); }
 }
+setInterval(() => { const e = $('#clock'); if (!e || !st || st.left == null || playing || st.over) return; const s = Math.max(0, Math.ceil((st.due - Date.now()) / 1000)); e.textContent = s + 's left'; if (!s && !locked()) endTurn(); }, 250);
 
-// shrink long names (Dex lists + headers) so they stay on one line
-function fitNames(root) {
-  for (const el of root.querySelectorAll('.dex-item .nm, .dex-name')) {
-    el.style.fontSize = '';
-    let fs = parseFloat(getComputedStyle(el).fontSize); const min = fs * 0.55;
-    while (el.scrollWidth > el.clientWidth + 1 && fs > min) { fs -= 0.5; el.style.fontSize = `${fs}px`; }
-  }
-}
-let fitT; addEventListener('resize', () => { clearTimeout(fitT); fitT = setTimeout(() => fitNames(app), 120); });
-document.fonts?.ready.then(() => fitNames(app));
-
-// ---------------------------------------------------------------- screens
-const SCREENS = {
-  title() {
-    return `<div class="title-screen">
-      <div class="logo"><span class="b1">SHINOBI</span><br><span class="b2">SHOWDOWN</span></div>
-      <div class="tagline">Build a three-man cell plus a support. Wipe out the enemy cell — or steal 100 Intel.</div>
-      <div class="row">
-        <button class="primary big" data-act="startHotseat">Hot-Seat Battle</button>
-        <button class="big" data-act="startCpu">Vs CPU</button>
-        <button class="big" data-act="openLobby">🌐 Online Battle</button>
-      </div>
-      <div class="row" style="margin-top:12px"><button class="big scroll-btn" data-act="openDex">📜 Shinobi Dex</button></div>
-      <div class="row" style="margin-top:14px"><button class="ghost" data-act="toggleRules">${S.showRules ? 'Hide rules' : 'How to play'}</button></div>
-      ${S.showRules ? rulesHtml() : ''}
-    </div>`;
-  },
-
-  builder() {
-    const b = S.builder;
-    const members = b.members;
-    const cost = E.teamCost(members.filter(Boolean));
-    const taken = new Set(members.filter(Boolean).map((m) => SHINOBI_BY_ID[m.id].baseId));
-    const selMember = members[b.sel];
-    const selBase = selMember && SHINOBI_BY_ID[selMember.id].baseId;
-    const q = (b.query || '').toLowerCase();
-    const roster = sortRoster(SHINOBI.filter((s) => (b.era === 'all' || s.era === b.era) && (!q || s.name.toLowerCase().includes(q) || s.roles.join(' ').toLowerCase().includes(q))
-      && (!b.role || s.roles.includes(b.role)) && (!b.nature || hasAffinity(s, b.nature))), b.sort || 'name');
-    return `<div class="row" style="margin-bottom:12px">
-        <h3 style="margin:0;font-size:20px">${sideName(b.side)} — build your team</h3>
-        <span class="grow"></span>
-        ${S.mode === 'online' ? onlineBuilderNote() : ''}
-        ${S.mode === 'cpu' ? `<label class="small muted">CPU <select data-change="cpuLevel"><option value="hard" ${S.cpuLevel === 'hard' ? 'selected' : ''}>Hard — plans ahead, picks a team to counter yours</option><option value="normal" ${S.cpuLevel === 'normal' ? 'selected' : ''}>Normal — the old heuristic CPU</option></select></label>` : ''}
-        <label class="small muted">Name <input type="text" value="${esc(S.names[b.side])}" data-change="rename" maxlength="18"></label>
-      </div>
-      <div class="builder">
-        <div>
-          <div class="tabs" style="margin-bottom:10px">
-            ${['all', 'Part I', 'Shippuden'].map((e) => `<button class="tab ${b.era === e ? 'active' : ''}" data-act="era" data-arg="${e}">${e === 'all' ? 'All eras' : e}</button>`).join('')}
-            <span class="grow"></span>
-            <input type="text" id="rosterSearch" placeholder="Search name or role…" value="${esc(b.query || '')}" data-input="search" style="min-width:200px">
-          </div>
-          <div class="row roster-filters">
-            <label class="small muted">Role <select data-change="bRole"><option value="">All roles</option>${ROLES.map((r) => `<option ${b.role === r ? 'selected' : ''}>${r}</option>`).join('')}</select></label>
-            <label class="small muted">Affinity <select data-change="bNature"><option value="">All natures</option>${AFFINITIES.map((n) => `<option value="${n}" ${b.nature === n ? 'selected' : ''}>${NATURE_LABELS[n] || n}</option>`).join('')}<option value="none" ${b.nature === 'none' ? 'selected' : ''}>Non-elemental</option></select></label>
-            <label class="small muted">Sort <select data-change="bSort">${[['roster', 'Roster order'], ['role', 'Role'], ['nature', 'Chakra affinity'], ['cost', 'Cost'], ['name', 'Name']].map(([k, l]) => `<option value="${k}" ${(b.sort || 'name') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-            <span class="small muted">${roster.length} shown</span>
-            ${b.role ? `<span class="small role-note">${b.role}: ${ROLE_INFO[b.role] || ''}</span>` : ''}
-          </div>
-          <div class="roster">
-            ${roster.map((s) => {
-              const isTaken = taken.has(s.baseId) && s.baseId !== selBase;
-              return `<button class="rcard" data-act="pick" data-arg="${s.id}" ${isTaken ? 'disabled' : ''}
-                  ${tipAttr(`<b>${esc(s.name)}</b> (${s.era})<div class="tip-s">${s.roles.join(' · ')}</div><b>${esc(s.trait.name)}:</b> ${esc(s.trait.desc)}${s.transformation ? `<br><b>${esc(s.transformation.name)}</b> (${s.transformation.resolve} Resolve)` : ''}<br><b>As support — ${esc(s.supportAura.name)}:</b> ${esc(E.auraStages(s.supportAura))}`)}>
-                ${badge(s)}
-                <div class="meta">
-                  <div class="row" style="gap:6px"><span class="nm">${esc(s.name)}</span></div>
-                  <div class="chips">${natChip(s.natures.primary)}${natChip(s.natures.secondary)}${!s.natures.primary ? '<span class="nat" style="--c:#8c93a8">Non-elemental</span>' : ''}<span class="chip">${s.era}</span><span class="chip cost">${s.cost}</span></div>
-                  <div class="small muted">${s.roles.map((r) => `<span title="${esc(ROLE_INFO[r] || '')}">${r}</span>`).join(' · ')}</div>
-                </div>
-              </button>`;
-            }).join('')}
-          </div>
-        </div>
-        <div class="card team-panel">
-          <div class="row team-actions">
-            <button data-act="randomTeam">Random team</button>
-            <button class="ghost" data-act="clearTeam">Clear</button>
-            <span class="grow"></span>
-            <button class="primary" data-act="ready">Ready</button>
-          </div>
-          ${b.errors.length ? `<div class="errors">${b.errors.map(esc).join('<br>')}</div>` : ''}
-          <div class="slots">
-            ${members.map((m, i) => `<button class="slot ${i === 3 ? 'support' : ''} ${b.sel === i ? 'sel' : ''}" data-act="selSlot" data-arg="${i}">
-              <div class="lbl">${i === 3 ? 'Support' : `Active ${i + 1}`}</div>
-              ${m ? `${badge(SHINOBI_BY_ID[m.id], 'sm')}<div class="nm">${esc(SHINOBI_BY_ID[m.id].name)}</div>` : '<div class="muted small">empty</div>'}
-            </button>`).join('')}
-          </div>
-          <div class="row small"><span>Team cost</span><span class="grow"></span><b>${cost} / ${COST_CAP}</b></div>
-          <div class="costbar ${cost > COST_CAP ? 'over' : ''}"><i style="width:${pct(cost, COST_CAP)}%"></i></div>
-          ${selMember ? memberEditor(selMember, b.sel) : `<div class="muted small">Pick a shinobi from the roster for ${b.sel === 3 ? 'the support slot' : `active slot ${b.sel + 1}`}.</div>`}
-        </div>
-      </div>`;
-  },
-
-  dex() { return dexHtml(); },
-
-  lobby() { return lobbyHtml(); },
-
-  pass() {
-    return `<div class="pass">
-      <div class="muted">Hot-seat — hide the screen from your opponent</div>
-      <h1>Pass to ${sideName(S.passTo)}</h1>
-      <p class="muted">${esc(S.passNote || '')}</p>
-      <button class="primary big" data-act="passContinue">I'm ${sideName(S.passTo)} — continue</button>
-    </div>`;
-  },
-
-  battle() {
-    return `<div class="battle">
-      ${S.mode === 'online' ? netBanner() : ''}
-      <div>
-        <div class="arena" id="arena">${arenaInner()}</div>
-        <div class="controls" id="controls">${controlsHtml()}</div>
-      </div>
-      <aside>
-        <div class="card mission" id="mission">${missionHtml()}</div>
-        <div class="log" id="blog">${logHtml(S.battle.log.slice(0, S.logShown))}</div>
-      </aside>
-    </div>`;
-  },
-};
-
-// ---------------------------------------------------------------- Shinobi Dex
-const STAT_LABEL = { hp: 'HP', tai: 'TAI', nin: 'NIN', def: 'DEF', spd: 'SPD', chk: 'CHK' };
-const CAT_LABEL = { ninjutsu: 'Ninjutsu', taijutsu: 'Taijutsu', genjutsu: 'Genjutsu', medical: 'Medical', support: 'Support' };
-const bst = (s, chk = true) => Object.entries(s.stats).reduce((t, [k, v]) => t + (chk || k !== 'chk' ? v : 0), 0);
-// What each role means. Sensor and Infiltrator change the rules; the others describe how a shinobi plays.
-const ROLE_INFO = {
-  Sensor: `Gathers Intel faster (+${E.BALANCE.intelGatherSpecialist} instead of +${E.BALANCE.intelGather}), and on Guard cuts enemy Intel gains to a quarter instead of half.`,
-  Infiltrator: `Gathers Intel faster (+${E.BALANCE.intelGatherSpecialist} instead of +${E.BALANCE.intelGather}). Built to steal the Intel win.`,
-  Striker: 'Damage dealer: big ninjutsu or taijutsu, often area attacks.',
-  Frontliner: 'Close-range brawler with strong taijutsu who trades hits up front.',
-  Tank: 'High HP and DEF; soaks hits, shields or protects allies.',
-  Controller: 'Disrupts the enemy with Bind, Paralyze, genjutsu, Chakra drain and debuffs.',
-  Medic: 'Heals and cleanses allies.',
-  Support: 'Buffs, shields or covers the team; often strong as the support slot.',
-};
-const ROLE_ORDER = ['Striker', 'Frontliner', 'Tank', 'Controller', 'Medic', 'Support', 'Sensor', 'Infiltrator'];
-const roleChip = (r) => `<span class="chip" title="${esc(ROLE_INFO[r] || '')}">${r}</span>`;
-
-// builder filters: roles and chakra affinities present in the roster
-const ROLES = [...new Set(SHINOBI.flatMap((s) => s.roles))].sort();
-const BASIC_NATURES = ['fire', 'wind', 'lightning', 'earth', 'water', 'yin', 'yang'];
-const AFFINITIES = [...BASIC_NATURES, ...[...new Set(SHINOBI.flatMap((s) => [s.natures.primary, s.natures.secondary]).filter((n) => n && !BASIC_NATURES.includes(n)))].sort()];
-/** A nature filter matches a primary/secondary nature, or a kekkei genkai built from it (Ice counts as Water and Wind). */
-function hasAffinity(s, n) {
-  const ns = [s.natures.primary, s.natures.secondary].filter(Boolean);
-  if (n === 'none') return !ns.length;
-  return ns.some((x) => x === n || (KEKKEI_GENKAI[x] || []).includes(n));
-}
-function sortRoster(list, sort) {
-  const natIdx = (s) => { const i = AFFINITIES.indexOf(s.natures.primary); return i < 0 ? 99 : i; };
-  const by = {
-    role: (a, b) => a.roles[0].localeCompare(b.roles[0]) || a.name.localeCompare(b.name),
-    nature: (a, b) => natIdx(a) - natIdx(b) || a.name.localeCompare(b.name),
-    cost: (a, b) => b.cost - a.cost || a.name.localeCompare(b.name),
-    name: (a, b) => a.name.localeCompare(b.name),
-  }[sort];
-  return by ? [...list].sort(by) : list;
-}
-
-function dexList() {
-  const d = S.dex;
-  const q = d.query.toLowerCase();
-  const list = SHINOBI.filter((s) => (d.era === 'all' || s.era === d.era)
-    && (!q || [s.name, s.roles.join(' '), s.trait.name, s.natures.primary, s.natures.secondary].join(' ').toLowerCase().includes(q)));
-  const by = {
-    roster: () => 0,
-    name: (a, b) => a.name.localeCompare(b.name),
-    cost: (a, b) => b.cost - a.cost || a.name.localeCompare(b.name),
-    bst: (a, b) => bst(b, false) - bst(a, false),
-  }[d.sort];
-  return d.sort === 'roster' ? list : [...list].sort(by);
-}
-
-const USED_BY = {};
-for (const s of SHINOBI) for (const id of s.catalogue) (USED_BY[id] ||= []).push(s.id);
-const JUTSU_ORDER = Object.keys(USED_BY);
-
-function dexModeTabs() {
-  const d = S.dex;
-  return `<div class="dex-modes">${[['shinobi', 'Shinobi'], ['jutsu', 'Jutsu'], ['natures', 'Natures']].map(([k, l]) => `<button class="${d.mode === k ? 'active' : ''}" data-act="dexMode" data-arg="${k}">${l}</button>`).join('')}</div>`;
-}
-
-function jdexList() {
-  const d = S.dex;
-  const q = d.jquery.toLowerCase();
-  const list = JUTSU_ORDER.map((id) => E.getJutsu(id)).filter((j) => (d.jcat === 'all' || j.category === d.jcat)
-    && (!q || [j.name, j.desc, j.nature, j.category, USED_BY[j.id].map((sid) => SHINOBI_BY_ID[sid].name).join(' ')].join(' ').toLowerCase().includes(q)));
-  const by = { name: (a, b) => a.name.localeCompare(b.name), power: (a, b) => (b.power || 0) - (a.power || 0), cost: (a, b) => b.cost - a.cost, priority: (a, b) => b.priority - a.priority };
-  return by[d.jsort] ? [...list].sort(by[d.jsort]) : list;
-}
-
-// after jumping between the two Dexes, bring the selected entry into view in its list
-function revealSel() {
-  const sel = document.querySelector('.dex-list .dex-item.sel');
-  if (sel) sel.parentElement.scrollTop = sel.offsetTop - sel.parentElement.offsetTop - 120;
-}
-const pctTxt = (v) => `${Math.round(v * 100)}%`;
-const chanceTxt = (c) => (c == null || c >= 1 ? '' : `${pctTxt(c)} chance: `);
-function effectText(e) {
-  const t = e.turns ? ` for ${e.turns} turn${e.turns > 1 ? 's' : ''}` : '';
-  switch (e.type) {
-    case 'burn': case 'paralyze': case 'poison': case 'bind': case 'flinch':
-      return `${chanceTxt(e.chance)}${{ burn: 'Burn', paralyze: 'Paralyze', poison: 'Poison', bind: 'Bind', flinch: 'Flinch' }[e.type]}${t}`;
-    case 'genjutsu': return `Genjutsu${t}`;
-    case 'heal': return `Heals ${pctTxt(e.value)} max HP`;
-    case 'cleanse': return 'Removes negative statuses';
-    case 'buff': return `${STAT_LABEL[e.stat] || e.stat} ×${e.mult}${t}`;
-    case 'debuff': return `Target ${STAT_LABEL[e.stat] || e.stat} ×${e.mult}${t}`;
-    case 'drainChakra': return `Drains ${pctTxt(e.value)} Chakra`;
-    case 'restoreChakra': return `Restores ${pctTxt(e.value)} Chakra`;
-    case 'pierce': return `Ignores ${pctTxt(e.value)} DEF`;
-    case 'recoil': return `User takes ${pctTxt(e.value)} max HP recoil`;
-    case 'bonusVsBound': return `×${e.value} damage to a Bound target`;
-    case 'intel': return `+${e.value} Intel`;
-    case 'decoy': return 'Creates a Decoy that takes the next hit';
-    case 'revealLoadout': return "Reveals the target's loadout";
-    case 'selfVulnerable': return 'User is left vulnerable';
-    case 'rotation': return 'Blocks every hit this turn except genjutsu';
-    case 'revive': return `Once per battle: revives a fallen ally at ${pctTxt(e.value)} HP`;
-    case 'bodyguard': return 'Takes the next single-target hit aimed at the ally';
-    default: return e.type;
-  }
-}
-
-function jdexHtml() {
-  const d = S.dex;
-  const list = jdexList();
-  if (!d.jid || !USED_BY[d.jid]) d.jid = (list[0] || E.getJutsu(JUTSU_ORDER[0])).id;
-  const j = E.getJutsu(d.jid);
-  const idx = list.findIndex((x) => x.id === j.id);
-  const prev = list[(idx - 1 + list.length) % list.length] || j;
-  const next = list[(idx + 1) % list.length] || j;
-  const flags = [j.charged ? 'Charged (2 turns)' : null, j.requiresTransform ? 'Transformed only' : null, j.ignoresSub ? 'Ignores Substitution' : null].filter(Boolean);
-  const cell = (l, v) => `<div class="jstat"><span class="lbl">${l}</span><b>${v}</b></div>`;
-  return `<div class="dex">
-    <div class="dex-side">
-      <div class="dex-head">${dexModeTabs()}<span class="muted small">${JUTSU_ORDER.length} jutsu</span><span class="grow"></span><button class="small ghost" data-act="closeDex">Back</button></div>
-      <div class="tabs">${['all', 'ninjutsu', 'taijutsu', 'genjutsu', 'medical', 'support'].map((c) => `<button class="tab ${d.jcat === c ? 'active' : ''}" data-act="jdexCat" data-arg="${c}">${c === 'all' ? 'All' : CAT_LABEL[c]}</button>`).join('')}</div>
-      <div class="row" style="margin:8px 0">
-        <input type="text" id="dexSearch" placeholder="Name, effect, nature, user…" value="${esc(d.jquery)}" data-input="dexSearch" style="flex:1;min-width:0">
-        <select data-change="jdexSort" title="Sort">${[['name', 'Name'], ['roster', 'Roster order'], ['power', 'Power'], ['cost', 'Chakra'], ['priority', 'Priority']].map(([k, l]) => `<option value="${k}" ${d.jsort === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
-      </div>
-      <div class="dex-list" data-keep-scroll="jutsu">${list.map((x) => `<button class="dex-item jitem ${x.id === j.id ? 'sel' : ''}" data-act="jdexSel" data-arg="${x.id}" style="--c:${FX.jutsuColor(x)}">
-        <span class="nm">${esc(x.name)}</span><span class="small muted">${x.power ? x.power : '—'}</span></button>`).join('') || '<div class="muted small" style="padding:8px">No jutsu match.</div>'}</div>
-    </div>
-    <div class="dex-main">
-      <div class="dex-nav"><button class="small" data-act="jdexSel" data-arg="${prev.id}">‹ ${esc(prev.name)}</button><span class="grow"></span><span class="muted small">${idx + 1} / ${list.length}</span><span class="grow"></span><button class="small" data-act="jdexSel" data-arg="${next.id}">${esc(next.name)} ›</button></div>
-      <div class="dex-card jcard" style="--c:${FX.jutsuColor(j)}">
-        <div>
-          <div class="dex-name">${esc(j.name)}</div>
-          <div class="chips" style="margin:6px 0 12px">${natChip(j.nature)}${!j.nature ? '<span class="nat" style="--c:#8c93a8">Non-elemental</span>' : ''}<span class="chip">${CAT_LABEL[j.category] || j.category}</span>${flags.map((f) => `<span class="chip">${f}</span>`).join('')}</div>
-          <div class="jstats">${cell('Power', j.power || '—')}${cell('Chakra', j.cost)}${cell('Priority', priLabel(j.priority))}${cell('Target', TARGET_LABEL[j.target])}</div>
-          <div class="dex-block"><div class="lbl">Description</div>${esc(j.desc || '')}</div>
-          <div class="dex-block"><div class="lbl">Effects</div>${j.effects.length || flags.length ? `<ul class="fx-list">${[...j.effects.map(effectText), ...flags].map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '<span class="muted">Damage only.</span>'}</div>
-        </div>
-      </div>
-      <div class="card" style="margin-top:16px"><h2>Used by (${USED_BY[j.id].length})</h2>
-        <div class="usedby">${USED_BY[j.id].map((sid) => { const sd = SHINOBI_BY_ID[sid]; return `<button class="usedby-item" data-act="dexSel" data-arg="${sid}">${badge(sd, 'sm')}<span>${esc(sd.name)}</span>${sd.defaultLoadout.includes(j.id) ? '<span class="chip def">Default</span>' : ''}</button>`; }).join('')}</div>
-      </div>
-    </div>
-  </div>`;
-}
-
-// ---- Natures: the advantage cycle, a full match-up chart and what each kekkei genkai is made of
-function naturesHtml() {
-  const all = [...CYCLE_NATURES, 'yin', 'yang', ...Object.keys(KEKKEI_GENKAI)];
-  const users = (n) => SHINOBI.filter((s) => s.natures.primary === n || s.natures.secondary === n);
-  const cell = (m) => {
-    if (m === 1) return '<td class="mu even">—</td>';
-    const txt = `×${+m.toFixed(3)}`;
-    return `<td class="mu ${m > 1 ? 'good' : 'bad'}" style="--a:${Math.min(1, Math.abs(Math.log(m)) / Math.log(2.25)).toFixed(2)}">${txt}</td>`;
-  };
-  const cycle = [...CYCLE_NATURES, CYCLE_NATURES[0]].map((n, i) => (i ? '<span class="arrow">›</span>' : '') + natChip(n)).join('');
-  return `<div class="natures">
-    <div class="dex-head">${dexModeTabs()}<span class="grow"></span><button class="small ghost" data-act="closeDex">Back</button></div>
-    <div class="card"><h2>The cycle</h2>
-      <div class="cycle">${cycle}</div>
-      <ul class="rules-list">
-        <li>Each basic nature beats the next one: a jutsu does <b>×1.5</b> damage against a target whose <b>primary</b> nature it beats, and <b>×0.75</b> against one that beats it.</li>
-        <li><b>Yin</b> and <b>Yang</b> are neutral: no advantage either way. Non-elemental jutsu are neutral too.</li>
-        <li>Kekkei genkai count as every nature they are made of, and the multipliers multiply: Ice against Fire is ×1.5 (Water beats Fire) × 0.75 (Fire beats Wind) = <b>×1.125</b>.</li>
-        <li>Affinity: a jutsu of the user's primary nature deals <b>×1.25</b>, secondary <b>×1.1</b>; a kekkei genkai user also gets ×1.1 with each basic nature it is made of.</li>
-        <li>Collaboration: ${Object.entries(AMPLIFIED_BY).map(([a, bs]) => `${natChip(a)} is amplified when an ally already hit the same target with ${bs.map(natChip).join(' ')}`).join('; ')}.</li>
-        <li>Jutsu Clash: when two jutsu collide, the nature with the advantage wins.</li>
-      </ul>
-    </div>
-    <div class="card"><h2>Kekkei genkai</h2>
-      <div class="kg-grid">${Object.entries(KEKKEI_GENKAI).map(([k, parts]) => `<div class="kg">
-        <div class="kg-top">${natChip(k)}<span class="muted small">=</span>${parts.map(natChip).join('<span class="muted small">+</span>')}</div>
-        <div class="kg-users">${users(k).map((s) => `<button class="linkish small" data-act="dexSel" data-arg="${s.id}">${esc(s.name)}</button>`).join(', ') || '<span class="muted small">No users yet</span>'}</div>
-      </div>`).join('')}</div>
-    </div>
-    <div class="card"><h2>Match-up chart</h2>
-      <div class="small muted" style="margin-bottom:8px">Rows: the attacking jutsu's nature. Columns: the target's primary nature.</div>
-      <div class="mu-wrap"><table class="mu-table"><thead><tr><th class="corner">ATK ↓ / DEF →</th>${all.map((n) => `<th>${natChip(n)}</th>`).join('')}</tr></thead>
-        <tbody>${all.map((a) => `<tr><th>${natChip(a)}</th>${all.map((d) => cell(advantage(a, d))).join('')}</tr>`).join('')}</tbody></table></div>
-    </div>
-  </div>`;
-}
-
-function dexHtml() {
-  const d = S.dex;
-  if (d.mode === 'natures') return naturesHtml();
-  if (d.mode === 'jutsu') return jdexHtml();
-  const list = dexList();
-  if (!d.id || !SHINOBI_BY_ID[d.id]) d.id = (list[0] || SHINOBI[0]).id;
-  const s = SHINOBI_BY_ID[d.id];
-  const idx = list.findIndex((x) => x.id === s.id);
-  return `<div class="dex">
-    <div class="dex-side">
-      <div class="dex-head">${dexModeTabs()}<span class="muted small">${SHINOBI.length} shinobi</span><span class="grow"></span><button class="small ghost" data-act="closeDex">Back</button></div>
-      <div class="tabs">${['all', 'Part I', 'Shippuden'].map((e) => `<button class="tab ${d.era === e ? 'active' : ''}" data-act="dexEra" data-arg="${e}">${e === 'all' ? 'All' : e}</button>`).join('')}</div>
-      <div class="row" style="margin:8px 0">
-        <input type="text" id="dexSearch" placeholder="Name, role, trait, nature…" value="${esc(d.query)}" data-input="dexSearch" style="flex:1;min-width:0">
-        <select data-change="dexSort" title="Sort">${[['roster', 'Roster order'], ['name', 'Name'], ['cost', 'Cost'], ['bst', 'Stat total']].map(([k, l]) => `<option value="${k}" ${d.sort === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
-      </div>
-      <div class="dex-list" data-keep-scroll="shinobi">${list.map((x) => `<button class="dex-item ${x.id === s.id ? 'sel' : ''}" data-act="dexSel" data-arg="${x.id}">
-        ${badge(x, 'sm')}<span class="nm">${esc(x.name)}</span><span class="chip cost">${x.cost}</span></button>`).join('') || '<div class="muted small" style="padding:8px">No shinobi match.</div>'}</div>
-    </div>
-    <div class="dex-main">${dexEntry(s, list, idx)}</div>
-  </div>`;
-}
-
-function dexEntry(s, list, idx) {
-  const art = S.sprites[s.id] || {};
-  const showTf = S.dex.tf && art.transform;
-  const src = showTf ? art.transform : art.front;
-  const prev = list[(idx - 1 + list.length) % list.length];
-  const next = list[(idx + 1) % list.length];
-  const max = 150;
-  const sc = (v) => (v >= 110 ? 'var(--good)' : v >= 85 ? 'var(--warn)' : v >= 60 ? '#ff9a3c' : 'var(--bad)');
-  const t = s.transformation;
-  const a = s.supportAura;
-  const jutsuRow = (id) => {
-    const j = E.getJutsu(id);
-    const flags = [j.charged ? 'Charged' : null, j.requiresTransform ? 'Transformed only' : null, j.ignoresSub ? 'Ignores Substitution' : null].filter(Boolean);
-    return `<div class="dex-jutsu" style="--c:${FX.jutsuColor(j)}">
-      <div class="jt"><button class="jn linkish" data-act="jdexSel" data-arg="${j.id}" title="Open in the Jutsu Dex">${esc(j.name)}</button>${natChip(j.nature)}${s.defaultLoadout.includes(id) ? '<span class="chip def" title="In the default loadout">Default</span>' : ''}</div>
-      <div class="jm">${CAT_LABEL[j.category] || j.category} · ${j.power ? `POW ${j.power}` : 'no damage'} · CK ${j.cost} · ${priLabel(j.priority)} · ${TARGET_LABEL[j.target]}${flags.length ? ` · ${flags.join(' · ')}` : ''}</div>
-      <div class="jd">${esc(j.desc || '')}</div>
-    </div>`;
-  };
-  return `<div class="dex-nav"><button class="small" data-act="dexSel" data-arg="${prev.id}">‹ ${esc(prev.name)}</button><span class="grow"></span><span class="muted small">${idx + 1} / ${list.length}</span><span class="grow"></span><button class="small" data-act="dexSel" data-arg="${next.id}">${esc(next.name)} ›</button></div>
-  <div class="dex-card">
-    <div class="dex-art">
-      <div class="dex-stage">${src ? `<img src="sprites/${esc(src)}" alt="${esc(s.name)}">` : badge(s, 'lg')}</div>
-      ${art.transform ? `<div class="row" style="justify-content:center"><button class="small ${showTf ? '' : 'primary'}" data-act="dexTf" data-arg="0">Base</button><button class="small ${showTf ? 'primary' : ''}" data-act="dexTf" data-arg="1">${esc(t?.name || 'Transformed')}</button></div>` : ''}
-    </div>
-    <div class="dex-info">
-      <div class="dex-name">${esc(s.name)}</div>
-      <div class="chips" style="margin:6px 0 10px">${natChip(s.natures.primary)}${natChip(s.natures.secondary)}${!s.natures.primary ? '<span class="nat" style="--c:#8c93a8">Non-elemental</span>' : ''}<span class="chip">${s.era}</span><span class="chip cost">Cost ${s.cost}</span>${s.roles.map(roleChip).join('')}</div>
-      <div class="dex-stats">${Object.entries(s.stats).map(([k, v]) => `<span class="muted">${STAT_LABEL[k]}</span><div class="statbar"><i style="width:${pct(v, max)}%;background:${sc(v)}"></i></div><span class="mono">${v}</span>`).join('')}
-        <span class="muted">BST</span><span class="small muted">without CHK: <b class="mono" style="color:var(--text)">${bst(s, false)}</b></span><span class="mono"><b>${bst(s)}</b></span></div>
-      <div class="dex-block"><div class="lbl">Trait</div><b>${esc(s.trait.name)}</b> — ${esc(s.trait.desc)}</div>
-      <div class="dex-block"><div class="lbl">Transformation</div>${t ? `<b>${esc(t.name)}</b> <span class="muted small">(${t.resolve} Resolve${t.turns ? ` · ${t.turns} turns` : ''})</span> — ${esc(t.desc)}` : '<span class="muted">None.</span>'}</div>
-      <div class="dex-block"><div class="lbl">Substitutions</div>${s.substitutions.map((k) => `<b>${SUBSTITUTIONS[k].name}</b> <span class="muted small">(${Math.round(SUBSTITUTIONS[k].cost * 100)}% CK)</span>`).join(' · ')}</div>
-    </div>
-  </div>
-  <div class="dex-cols">
-    <div class="card"><h2>Jutsu catalogue <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">· pick 4</span></h2><div class="dex-jlist">${s.catalogue.map(jutsuRow).join('')}</div></div>
-    <div class="card support-panel"><h2>Support passive — ${esc(a.name)}</h2>
-      <div class="small muted" style="margin-bottom:8px">As the support, ${esc(s.name.split(' (')[0])} never fights. The passive grows as the cell falls.</div>
-      ${[1, 2, 3].map((n) => `<div class="stage-row"><span class="stg">${'★'.repeat(n)}</span><span class="muted small">${4 - n} standing</span><span>${esc(E.auraDesc(a, n))}</span></div>`).join('')}
-    </div>
-  </div>`;
-}
-
-function rulesHtml() {
-  return `<div class="card rules">
-    <h3>How to play</h3>
-    <ul>
-      <li><b>Team:</b> 3 active shinobi + 1 support, ${COST_CAP} cost points max, one version of each character. Each active shinobi brings 4 jutsu.</li>
-      <li><b>Support:</b> never enters the battle — it's a 3v3. It gives the team a passive that grows as your cell falls (stage 1 with 3 standing, stage 2 with 2, stage 3 with 1).</li>
-      <li><b>Turns:</b> both players pick orders in secret, then actions play out one by one — Stances first, then by priority (+3 … −2), then by SPD. Click the text box to advance; change the speed (1× / 2× / 4×) or skip the turn.</li>
-      <li><b>Natures:</b> Fire › Wind › Lightning › Earth › Water › Fire (×1.5 / ×0.75). Jutsu matching your primary nature get ×1.25, secondary ×1.1. Kekkei genkai count as all of their parent natures (see the Natures tab in the Dex).</li>
-      <li><b>Support skill:</b> your support also has one jutsu it can use from the rear (the Support tab when giving orders): free, can't be hit, ${Math.round(E.BALANCE.supportPower * 100)}% power, then a cooldown.</li>
-      <li><b>Bind &amp; Paralyze</b> count the turn they land — a 1-turn Bind only stops a shinobi who hasn't acted yet — so those jutsu act a step faster (+1 priority).</li>
-      <li><b>Jutsu Clash:</b> two ninjutsu aimed at each other collide — the stronger nature breaks through at 70% power.</li>
-      <li><b>Collaboration:</b> Wind then Fire (or Water then Lightning) on the same target in one turn = ×1.3.</li>
-      <li><b>Substitution:</b> a Stance that negates the first single-target hit. Repeating it lowers the odds (100/50/25%). Area attacks are only halved; Sharingan sees through logs; genjutsu ignores it.</li>
-      <li><b>Intel:</b> Gather Intel (+${E.BALANCE.intelGather}, or +${E.BALANCE.intelGatherSpecialist} for Sensors and Infiltrators), land genjutsu, reveal enemy jutsu and score KOs (+${E.BALANCE.intelKO}). New Intel is <i>unsecured</i> until the carrier survives the end of the next turn. A successful Gather also sends home everything that shinobi was already carrying (secured at once). Only <b>single-target</b> moves interfere: one aimed at a gatherer stops the Gather, and a single-target hit on a carrier knocks half their unsecured Intel loose (a big hit or a critical drops all of it). A KO loses it all. Guard halves enemy Intel gains (a Sensor on guard quarters them).</li>
-      <li><b>Roles:</b><ul class="roles-list">${ROLE_ORDER.map((r) => `<li><b>${r}</b> — ${ROLE_INFO[r]}</li>`).join('')}</ul></li>
-      <li><b>Milestones:</b> 25 Intel reveals an enemy loadout, 50 reveals another and makes enemy Chakra visible, 75 lets you see one enemy order before choosing.</li>
-      <li><b>Win:</b> KO all 3 enemy shinobi, <i>or</i> secure 100 Intel. There is no turn limit. If both sides get there in the same turn, the higher Mission Score (25 per KO + Intel) wins.</li>
-      <li><b>Chakra</b> is scarce: pools are small and only ~3% comes back each turn. <b>Charge Chakra</b> restores half your pool (but you take +25% damage that turn). Out of Chakra? Throw kunai, Charge, or <b>overexert</b> — force the jutsu out anyway by paying the shortfall in HP and becoming Exhausted. Ending a turn at 0 Chakra also costs HP.</li>
-      <li><b>Resolve</b> builds as you take hits or lose allies and powers transformations.</li>
-    </ul>
-  </div>`;
-}
-
-function memberEditor(m, slot) {
-  const s = SHINOBI_BY_ID[m.id];
-  const max = { hp: 130, tai: 130, nin: 130, def: 130, spd: 130, chk: 150 };
-  const sc = (v) => (v >= 110 ? '#3ddc84' : v >= 85 ? '#ffcc4d' : v >= 60 ? '#ff9a3c' : '#ff5c5c');
-  return `<div>
-    <div class="row">${badge(s)}<div><h3 style="margin:0">${esc(s.name)}</h3><div class="chips" style="margin-top:3px">${natChip(s.natures.primary)}${natChip(s.natures.secondary)}${s.roles.map(roleChip).join('')}</div></div><span class="grow"></span><button class="small ghost" data-act="dexOf" data-arg="${s.id}">📜 Dex</button><button class="small ghost" data-act="removeMember">Remove</button></div>
-    <div class="statgrid">${Object.entries(s.stats).map(([k, v]) => `<span class="muted">${k.toUpperCase()}</span><div class="statbar"><i style="width:${pct(v, max[k])}%;background:${sc(v)}"></i></div><span class="mono">${v}</span>`).join('')}</div>
-    <div class="small"><b>${esc(s.trait.name)}:</b> ${esc(s.trait.desc)}</div>
-    ${s.transformation ? `<div class="small" style="margin-top:4px"><b>${esc(s.transformation.name)}</b> (${s.transformation.resolve} Resolve): ${esc(s.transformation.desc)}</div>` : '<div class="small muted" style="margin-top:4px">No transformation.</div>'}
-    ${slot === 3 ? supportPanel(s) : `<div class="small muted" style="margin-top:4px"><b>As support — ${esc(s.supportAura.name)}:</b> ${esc(E.auraStages(s.supportAura))} <span style="opacity:.7">(3 / 2 / 1 standing)</span></div>`}
-    ${slot === 3 ? '' : `<h2 style="margin-top:12px">Jutsu (${m.loadout.length}/4)</h2>`}
-    ${slot === 3 ? '' : `<div class="jlist">${s.catalogue.map((id) => {
-      const j = E.getJutsu(id);
-      const on = m.loadout.includes(id);
-      return `<button class="jopt ${on ? 'on' : ''}" style="--c:${FX.jutsuColor(j)}" data-act="toggleJutsu" data-arg="${id}" ${tipAttr(jutsuTip(j))}>
-        <span class="box">${on ? '✓' : ''}</span>
-        <div><div>${esc(j.name)} ${natChip(j.nature)}</div>
-        <div class="jm">${j.category}${j.power ? ` · POW ${j.power}` : ''} · CK ${j.cost} · ${priLabel(j.priority)} · ${TARGET_LABEL[j.target]}${j.charged ? ' · charged' : ''}${j.requiresTransform ? ' · transformed only' : ''}</div></div>
-      </button>`;
-    }).join('')}</div>
-    <h2 style="margin-top:12px">Substitution</h2>
-    <div class="jlist">${s.substitutions.map((k) => `<button class="jopt ${m.substitution === k ? 'on' : ''}" style="--c:#c9d0dd" data-act="setSub" data-arg="${k}">
-      <span class="box">${m.substitution === k ? '✓' : ''}</span>
-      <div><div>${SUBSTITUTIONS[k].name}</div><div class="jm">${Math.round(SUBSTITUTIONS[k].cost * 100)}% max Chakra · ${esc(SUBSTITUTIONS[k].desc)}</div></div></button>`).join('')}</div>`}
-  </div>`;
-}
-
-function supportPanel(s) {
-  const a = s.supportAura;
-  return `<div class="support-panel">
-    <h2 style="margin:10px 0 6px">Support passive — ${esc(a.name)}</h2>
-    <div class="small muted" style="margin-bottom:6px">The support never enters the battle. Its passive grows as your cell falls.</div>
-    ${[1, 2, 3].map((n) => `<div class="stage-row"><span class="stg">${'★'.repeat(n)}</span><span class="muted small">${4 - n} standing</span><span>${esc(E.auraDesc(a, n))}</span></div>`).join('')}
-  </div>`;
-}
-
-// ---------------------------------------------------------------- battlefield
-const vsNow = () => S.view || S.battle;
-function bottomSide() { return S.mode === 'online' ? S.me : S.phase === 'select' ? S.side : 0; }
-function viewer() {
-  if (S.phase === 'over') return 'all';
-  if (S.mode === 'online') return S.me;
-  if (S.phase === 'select') return S.side;
-  return S.mode === 'cpu' ? 0 : null; // hot-seat playback is watched by both players
-}
-
-function arenaInner() {
-  const vs = vsNow();
-  const me = bottomSide();
-  const sel = selectionTargets();
-  const tsu = vs.tsukuyomi > 0 || Object.values(vs.units).some((u) => !u.ko && u.statuses?.genjutsu?.tsukuyomi);
-  return `${tsu ? `<div class="tsu-sky"></div><div class="tsu-moon">${TSUKUYOMI_MOON(130)}</div>` : ''}<div class="plat foe"></div><div class="plat you"></div>
-    ${sideMons(vs, 1 - me, true, sel)}${sideMons(vs, me, false, sel)}
-    ${sideHud(vs, 1 - me, true, sel)}${sideHud(vs, me, false, sel)}`;
-}
-
-function selectionTargets() {
-  if (S.phase !== 'select' || !S.pending) return null;
-  const j = E.getJutsu(S.pending.jutsuId);
-  // Reincarnation targets a fallen ally; everything else a standing one
-  const allySide = j.target === 'ally' || (S.pending.type === 'supportSkill' && j.target === 'self');
-  return { side: allySide ? S.side : 1 - S.side, fallen: j.effects.some((e) => e.type === 'revive') };
-}
-
-function sideMons(vs, side, isFoe, sel) {
-  const team = vs.teams[side];
-  const cursed = new Set(Object.values(vs.units).filter((x) => !x.ko && x.link).flatMap((x) => [x.uid, x.link.uid]));
-  const mindHeld = new Set(Object.values(vs.units).filter((x) => !x.ko && x.statuses?.bind?.mind).map((x) => x.statuses.bind.mind));
-  return team.slots.map((uid, pos) => {
-    if (!uid) return '';
-    const u = vs.units[uid];
-    const d = SHINOBI_BY_ID[u.id];
-    const pickable = sel && sel.side === side && (sel.fallen ? u.ko : !u.ko);
-    const acting = S.phase === 'select' && S.actor === uid;
-    const cls = [isFoe ? 'foe' : 'you', `p${pos}`, u.ko ? 'down' : '', u.transform ? 'transformed' : '', u.weaving ? 'weaving' : '', !u.ko && mindHeld.has(uid) ? 'droop' : '', pickable ? 'pickable' : '', acting ? 'acting' : ''].join(' ');
-    const ghost = u.decoy > 0 && !u.ko ? `<div class="ghost">${badge(d)}</div>` : '';
-    const form = formTag(d.name);
-    return `<div class="mon ${cls}" id="mon-${uid}" ${pickable ? `data-act="target" data-arg="${pos}"` : `data-tip="${esc(unitTip(vs, u))}"`}>
-      <div class="spr ${S.sprites[d.id]?.front ? 'has-art' : ''}">${ghost}${sprite(d, !isFoe, !!u.transform)}${!u.ko && u.statuses?.genjutsu?.tsukuyomi ? `<div class="tsu-eye">${SHARINGAN(26)}</div>` : ''}${!u.ko && u.statuses?.bind?.mind ? '<div class="mind-orb"></div>' : ''}${!u.ko && cursed.has(uid) ? `<div class="curse-mark">${CURSE_MARK(120, true)}</div>` : ''}</div>
-      <div class="tag">${esc(shortName(d.name))}${form ? ` · ${esc(form)}` : ''}</div>
-      ${pickable ? '<span class="pick-hint">Target</span>' : ''}
-    </div>`;
-  }).join('');
-}
-
-function unitTip(vs, u) {
-  const d = SHINOBI_BY_ID[u.id];
-  const v = viewer();
-  const own = v === 'all' || v === u.side;
-  const known = own ? u.loadout : vs.teams[u.side].revealed[u.uid];
-  const hidden = own ? 0 : u.loadout.filter((j) => !known.includes(j)).length;
-  const list = [...known, ...(u.copied ? [u.copied] : [])].map((j) => esc(E.getJutsu(j).name) + (j === u.copied ? ' (copied)' : '')).join(', ');
-  return `<b>${esc(d.name)}</b> ${natChip(d.natures.primary)}${natChip(d.natures.secondary)}<div class="tip-s">${d.roles.join(' · ')} · ${d.era}</div>
-    <b>${esc(d.trait.name)}:</b> ${esc(d.trait.desc)}<br>
-    ${d.transformation ? `<b>${esc(d.transformation.name)}</b> (${d.transformation.resolve} Resolve${u.transformUsed ? ', used' : ''})<br>` : ''}
-    <b>Jutsu:</b> ${list || '—'}${hidden ? ` <i>+${hidden} hidden</i>` : ''}`;
-}
-
-function sideHud(vs, side, isFoe, sel) {
-  const team = vs.teams[side];
-  const pips = team.slots.map((uid) => {
-    const u = vs.units[uid];
-    return `<span class="pip ${u.ko ? 'fainted' : ''}" title="${esc(u.name)}"></span>`;
-  }).join('');
-  const sup = vs.units[team.supportUid];
-  const aura = SHINOBI_BY_ID[sup.id].supportAura;
-  const alive = team.slots.filter((uid) => !vs.units[uid].ko).length;
-  const stage = alive >= 3 ? 1 : alive === 2 ? 2 : 3;
-  const resChip = `<span class="chip support-chip st${stage}" ${tipAttr(supportTip(sup, stage))}>Support: ${esc(shortName(sup.name))} · ${'★'.repeat(stage)}</span>`;
-  const cards = team.slots.map((uid, pos) => (uid ? hpCard(vs, vs.units[uid], sel && sel.side === side && (sel.fallen ? 'fallen' : true), pos) : '<div class="hpcard empty">—</div>')).join('');
-  return `<div class="hud ${isFoe ? 'foe' : 'you'}">
-    <div class="sidelabel"><span class="who s${side}">${sideName(side)}</span><span class="pips">${pips}</span>${resChip}</div>
-    ${cards}
-  </div>`;
-}
-
-function supportTip(sup, stage) {
-  const aura = SHINOBI_BY_ID[sup.id].supportAura;
-  const lines = [1, 2, 3].map((n) => `<div style="${n === stage ? 'color:#ffc83d;font-weight:700' : 'opacity:.6'}">${n === stage ? '▶ ' : ''}Stage ${n} (${4 - n} standing): ${esc(E.auraDesc(aura, n))}</div>`).join('');
-  return `<b>${esc(sup.name)}</b> — support (never enters battle)<div class="tip-s">${esc(aura.name)}</div>${lines}`;
-}
-
-function hpCard(vs, u, pickableSide, pos) {
-  const d = SHINOBI_BY_ID[u.id];
-  const pickable = pickableSide && (pickableSide === 'fallen' ? u.ko : !u.ko);
-  const acting = S.phase === 'select' && S.actor === u.uid;
-  return `<div class="hpcard ${u.ko ? 'down' : ''} ${pickable ? 'pickable' : ''} ${acting ? 'acting' : ''}" id="card-${u.uid}" ${pickable ? `data-act="target" data-arg="${pos}"` : `data-tip="${esc(unitTip(vs, u))}"`}>
-    <div class="nm"><span>${esc(d.name)}</span>${natChip(d.natures.primary)}<span class="grow"></span><span class="hptext"></span></div>
-    <div class="bars">
-      <div class="bar hp"><i></i></div>
-      <div class="bar thin ck"><i></i></div>
-      <div class="bar thin rs"><i></i></div>
-    </div>
-    <div class="hprow"><span class="sts"></span><span class="chips"></span></div>
-  </div>`;
-}
-
-const STATUS_DESC = {
-  burn: 'Takes fire damage at the end of each turn.',
-  poison: 'Takes poison damage at the end of each turn.',
-  paralyze: 'May be unable to act.',
-  bind: "Can't act. Weaving is interrupted.",
-  genjutsu: 'May lose their action to the illusion. Release! breaks it.',
-  exhausted: 'Worn out: all stats −15% until it wears off.',
-};
-// how long a status has left, in plain words (statuses tick down at the end of each turn)
-function statusLeft(s) {
-  const n = s?.turns ?? 0;
-  if (n <= 1) return 'Wears off at the end of this turn';
-  if (n === 2) return 'Lasts through the end of next turn (2 turns left, counting this one)';
-  return `${n} turns left, counting this one`;
-}
-function statusHtml(u) {
-  return Object.entries(u.statuses).map(([k, s]) => `<span class="st st-${k}" data-act="statusInfo" data-arg="${u.uid}|${k}" data-tip="${esc(`<b>${STATUS_NAME[k] || k}</b> — ${statusLeft(s)}<div class="tip-s">${STATUS_DESC[k] || ''}</div>`)}">${STATUS_LABEL[k] || k}<small>${s.turns ?? ''}</small></span>`).join(' ');
-}
-
-function cardChips(vs, u) {
-  const d = SHINOBI_BY_ID[u.id];
-  const c = [];
-  if (u.transform) c.push(`<span class="chip up" ${tipAttr(esc(d.transformation.desc))}>${esc(d.transformation.name.split(' (')[0])} ${u.transform.turnsLeft}</span>`);
-  if (u.weaving) c.push(`<span class="chip">${u.weaving.kind === 'jutsu' ? 'Weaving' : 'Gathering'}</span>`);
-  if (u.decoy > 0) c.push('<span class="chip up">Decoy</span>');
-  for (const b of u.buffs) c.push(`<span class="chip ${b.mult >= 1 ? 'up' : 'down'}">${b.stat.toUpperCase()}${b.mult >= 1 ? '▲' : '▼'}</span>`);
-  if (u.subStreak) c.push(`<span class="chip" ${tipAttr('Substituted last turn — the next one is less reliable')}>Sub×${u.subStreak}</span>`);
-  const uns = E.unsecuredTotal(u);
-  if (uns) c.push(`<span class="chip intel" ${tipAttr('Unsecured Intel — secures if this shinobi survives the end of next turn')}>📜${uns}</span>`);
-  return c.join('');
-}
-
-/** Fill in / update the dynamic parts of every HP card and sprite from a snapshot. */
-function syncField() {
-  const vs = vsNow();
-  const v = viewer();
-  for (const u of Object.values(vs.units)) {
-    const card = document.getElementById(`card-${u.uid}`);
-    if (card) {
-      const own = v === 'all' || v === u.side;
-      const seeCk = own || vs.teams[u.side].seesChakra;
-      const hp = pct(u.hp, u.maxHp);
-      const hpI = card.querySelector('.bar.hp > i');
-      hpI.style.width = `${hp}%`; hpI.style.background = hpColor(hp);
-      const ck = card.querySelector('.bar.ck');
-      ck.classList.toggle('hidden-info', !seeCk);
-      ck.classList.toggle('low', seeCk && u.chakra < u.maxChakra * 0.25);
-      ck.firstElementChild.style.width = seeCk ? `${pct(u.chakra, u.maxChakra)}%` : '100%';
-      card.querySelector('.bar.rs > i').style.width = `${u.resolve}%`;
-      const t = SHINOBI_BY_ID[u.id].transformation;
-      card.querySelector('.hptext').innerHTML = `${own ? `${u.hp}/${u.maxHp}` : `${Math.ceil(hp)}%`} <span style="color:#4fb3ff">${seeCk ? `CK ${u.chakra}` : 'CK ?'}</span> <span style="color:#ffc83d">RS ${u.resolve}${t && !u.transformUsed ? `/${E.tfResolve(vs, u)}` : ''}</span>`;
-      card.querySelector('.chips').innerHTML = cardChips(vs, u);
-      card.querySelector('.sts').innerHTML = statusHtml(u);
-      card.classList.toggle('down', u.ko);
-    }
-    const mon = document.getElementById(`mon-${u.uid}`);
-    if (mon) {
-      mon.classList.toggle('down', u.ko);
-      mon.classList.toggle('transformed', !!u.transform);
-      const art = mon.querySelector('img.art');
-      if (art && art.dataset.tf) {
-        const want = u.transform ? art.dataset.tf : art.dataset.front;
-        if (!art.src.endsWith(want)) { art.src = want; art.setAttribute('style', artStyle(art.dataset.lid, !!u.transform, !!art.dataset.back)); }
-      }
-      mon.classList.toggle('weaving', !!u.weaving);
-      const hasGhost = !!mon.querySelector('.ghost');
-      if (hasGhost !== (u.decoy > 0 && !u.ko)) {
-        const spr = mon.querySelector('.spr');
-        if (hasGhost) spr.querySelector('.ghost').remove();
-        else spr.insertAdjacentHTML('afterbegin', `<div class="ghost">${badge(SHINOBI_BY_ID[u.id])}</div>`);
-      }
-    }
-  }
-  const m = document.getElementById('mission');
-  if (m) m.innerHTML = missionHtml();
-  topinfo.textContent = `${modeLabel()} · Turn ${vs.turn}`;
-}
-
-function fieldSignature(vs) {
-  return vs.teams.map((t) => `${t.slots.join(',')}|${t.reserve}`).join('/');
-}
-function redrawArena() {
-  const ar = document.getElementById('arena');
-  if (!ar) return;
-  [...ar.children].forEach((c) => { if (!c.classList.contains('fx')) c.remove(); });
-  ar.insertAdjacentHTML('afterbegin', arenaInner());
-  FX.applySprites(ar); // custom images for the Tsukuyomi moon, curse mark, etc.
-  syncField();
-}
-
-function missionHtml() {
-  const vs = vsNow();
-  const box = (side) => {
-    const t = vs.teams[side];
-    const uns = t.uids.reduce((s, uid) => s + (vs.units[uid].ko ? 0 : E.unsecuredTotal(vs.units[uid])), 0);
-    return `<div class="team-intel">
-      <div class="hdr"><span class="nm s${side}">${sideName(side)}</span><span class="grow"></span><span class="small muted">KOs ${t.kos} · Score ${t.kos * E.BALANCE.koScore + t.securedIntel}</span></div>
-      <div class="small">Intel <b>${t.securedIntel}</b>/100 ${uns ? `<span class="muted">(+${uns} unsecured)</span>` : ''}</div>
-      <div class="intelbar" ${tipAttr('Secured Intel (solid) and unsecured Intel being carried (striped). Milestones at 25 / 50 / 75; 100 wins.')}>
-        <div class="sec" style="width:${pct(t.securedIntel, 100)}%"></div>
-        <div class="uns" style="left:${pct(t.securedIntel, 100)}%;width:${pct(uns, 100)}%"></div>
-        ${E.MILESTONES.map((m) => `<div class="mark ${t.securedIntel >= m ? 'hit' : ''}" style="left:${m}%"></div>`).join('')}
-      </div>
-    </div>`;
-  };
-  return `<div class="row"><h2 style="margin:0">Mission</h2><span class="grow"></span><span class="turn">Turn ${vs.turn}</span></div>
-    ${box(0)}${box(1)}`;
-}
-
-function logHtml(entries) {
-  return entries.map((l) => `<div class="l ${l.kind} ${l.side === 0 ? 's0' : l.side === 1 ? 's1' : ''}">${esc(l.text)}</div>`).join('');
-}
-function appendLog(entry) {
-  const lg = document.getElementById('blog');
-  if (!lg) return;
-  lg.insertAdjacentHTML('beforeend', logHtml([entry]));
-  lg.scrollTop = lg.scrollHeight;
-}
-
-// ---------------------------------------------------------------- controls
-function controlsHtml() {
-  if (S.phase === 'play') {
-    const e = S.msg;
-    return `<div class="textbox ${e && e.side !== null && e.side !== undefined ? `s${e.side}` : ''}" id="textbox" data-act="advance">
-      <span id="tbtext">${esc(e ? e.text : '')}</span>
-      <div class="tools"><button class="small" data-act="toggleSpeed" title="Animation speed">Speed ${speedLabel()}</button><button class="small" data-act="skipPlayback">Skip turn ⏭</button></div>
-      <span class="more">▼</span>
-    </div>`;
-  }
-  if (S.phase === 'over') {
-    const st = S.battle;
-    const w = st.winner;
-    return `<div class="endbanner"><span>${w === 'draw' ? 'Draw!' : `${sideName(w)} wins!`} <span class="muted small">${esc(st.winReason || '')} · Mission Score ${E.missionScore(st, 0)} – ${E.missionScore(st, 1)}</span></span>
-      ${S.mode === 'online' ? onlineOverButtons() : '<div class="row"><button class="primary" data-act="rematch">Rematch</button><button data-act="newTeams">New teams</button><button class="ghost" data-act="toTitle">Menu</button></div>'}</div>`;
-  }
-  if (S.mode === 'online' && S.net && (S.net.submitted || S.net.awaitPreview)) return onlineWaitHtml();
-  return commandHtml();
-}
-
-function commandHtml() {
-  const st = S.battle;
-  const side = S.side;
-  const mine = E.onField(st, side);
-  const u = st.units[S.actor];
-  const allChosen = mine.every((x) => S.choices[side][x.uid]);
-  const head = S.pending
-    ? `<span class="q tgt-note">Choose a target for ${esc(E.getJutsu(S.pending.jutsuId).name)} — tap a shinobi on the field</span><button class="small ghost" data-act="cancelTarget">Cancel</button>`
-    : `<span class="q">What will <b>${esc(u ? u.name : '')}</b> do?</span>`;
-  return `<div class="card cmd">
-    ${S.preview ? `<div class="banner-note">🕵️ <b>Intel advantage:</b> ${esc(S.preview)}</div>` : ''}
-    <div class="cmd-head">
-      ${head}
-      <span class="grow"></span>
-      <div class="who-tabs">${mine.map((x) => `<button class="who-tab ${x.uid === S.actor ? 'active' : ''}" data-act="selActor" data-arg="${x.uid}">${badge(SHINOBI_BY_ID[x.id])}${esc(shortName(x.name))}${S.choices[side][x.uid] ? '<span class="ok">✓</span>' : ''}</button>`).join('')}${supportTab(st, side)}</div>
-    </div>
-    ${u ? (u.uid === st.teams[side].supportUid ? supportSection(st, side) : actionSections(st, u)) : ''}
-    <div class="orders">
-      <div class="list">${mine.map((x) => `<span class="o ${S.choices[side][x.uid] ? '' : 'none'}"><b>${esc(shortName(x.name))}:</b> ${S.choices[side][x.uid] ? esc(actionText(st, S.choices[side][x.uid])) : '—'}</span>`).join('')}${supportOrder(st, side)}</div>
-      <button class="primary" data-act="confirm" ${allChosen ? '' : 'disabled'}>Confirm orders</button>
-    </div>
-  </div>`;
-}
-
-// ---- support skill (ordered alongside the actives, from the rear)
-function supportTab(st, side) {
-  const sk = E.supportSkillState(st, side);
-  if (!sk.jutsu) return '';
-  const sup = st.units[sk.uid];
-  const chosen = S.choices[side][sk.uid];
-  const state = chosen ? '<span class="ok">✓</span>' : sk.disabled ? `<span class="cd">${sk.readyIn ? `⏳${sk.readyIn}` : '—'}</span>` : '<span class="rdy">●</span>';
-  return `<button class="who-tab sup-tab ${sk.uid === S.actor ? 'active' : ''} ${sk.disabled ? 'cooling' : ''}" data-act="selActor" data-arg="${sk.uid}" title="Support skill: ${esc(sk.jutsu.name)}${sk.disabled ? ` (${esc(sk.disabled)})` : ''}">${badge(SHINOBI_BY_ID[sup.id])}Support${state}</button>`;
-}
-function supportOrder(st, side) {
-  const sk = E.supportSkillState(st, side);
-  const a = sk.uid && S.choices[side][sk.uid];
-  return a ? `<span class="o sup"><b>${esc(shortName(st.units[sk.uid].name))} (support):</b> ${esc(actionText(st, a))}</span>` : '';
-}
-function supportSection(st, side) {
-  const sk = E.supportSkillState(st, side);
-  const sup = st.units[sk.uid];
-  const d = SHINOBI_BY_ID[sup.id];
-  const j = sk.jutsu;
-  const chosen = S.choices[side][sk.uid];
-  const pow = j.power ? Math.round(j.power * E.BALANCE.supportPower) : 0;
-  const tgt = j.target === 'self' ? '1 ally' : TARGET_LABEL[j.target];
-  const cdText = sk.once ? 'Once per battle' : `Cooldown ${sk.cooldown} turns`;
-  return `<div class="sections sup-sections">
-    <div class="sect"><h2>Support skill <span class="hint muted">${esc(d.name)} acts from the rear: free, can't be hit, ${Math.round(E.BALANCE.supportPower * 100)}% power</span></h2>
-      <div class="moves">
-        <button class="move-btn ${chosen ? 'on' : ''}" style="--c:${FX.jutsuColor(j)}" data-act="chooseSupport" ${sk.disabled ? 'disabled' : ''} ${tipAttr(jutsuTip(j, 0) + `<br><b>From the rear:</b> no Chakra, ${pow ? `POW ${pow}, ` : ''}${cdText.toLowerCase()}. Intel it gains is secured at once.`)}>
-          <span class="mn">${esc(j.name)} ${natChip(j.nature)}</span>
-          <span class="mi">${pow ? `POW ${pow}` : j.category.toUpperCase()} · free · ${priLabel(j.priority)} · ${tgt} · ${cdText}</span>
-          ${sk.disabled ? `<span class="why">${esc(sk.disabled)}</span>` : ''}
-        </button>
-        ${chosen ? '<button class="opt-btn" data-act="clearSupport"><span>Hold it this turn</span><span class="mi">save the skill for later</span></button>' : ''}
-      </div>
-    </div>
-    <div class="others"><div class="sect"><h2>Passive</h2><div class="small"><b>${esc(d.supportAura.name)}:</b> ${esc(E.auraDesc(d.supportAura, E.activeAura(st, side)?.stage || 1))}</div></div></div>
-  </div>`;
-}
-
-const GROUPS = {
-  tactics: ['kunai', 'charge', 'gather'],
-  defense: ['substitute', 'guard', 'release'],
-  special: ['transform'],
-};
-const KUNAI_TIP = 'Free, fast thrown weapons (priority +2). Good for baiting out a Substitution before your big jutsu lands.';
-
-function actionSections(st, u) {
-  const opts = E.availableActions(st, u.uid);
-  const chosen = S.choices[S.side][u.uid];
-  const isOn = (o) => chosen && chosen.type === o.type && (chosen.jutsuId || null) === (o.jutsuId || null);
-  const forced = opts.length === 1 && (opts[0].type === 'none' || opts[0].type === 'weaveRelease');
-  if (forced) {
-    return `<div class="banner-note">${esc(opts[0].type === 'none' ? `${u.name} is Bound and can't act this turn.` : `${u.name} is weaving signs — ${opts[0].label} happens automatically this turn.`)}</div>`;
-  }
-  const idx = (o) => opts.indexOf(o);
-  const jutsu = opts.filter((o) => o.type === 'jutsu');
-  const moveBtn = (o) => {
-    const j = E.getJutsu(o.jutsuId);
-    const pri = j.priority + (j.category === 'taijutsu' && E.traitOf(u) === 'noNinjutsu' ? 1 : 0);
-    const overTip = o.overexert ? `<br><b style="color:#ffcc4d">Not enough Chakra.</b> Overexert to force it out anyway: costs ${o.overexert} HP and leaves you Exhausted (−15% stats) for 2 turns.` : '';
-    return `<button class="move-btn ${isOn(o) ? 'on' : ''} ${o.copied ? 'copied' : ''} ${o.overexert ? 'over' : ''}" style="--c:${FX.jutsuColor(j)}" data-act="chooseAction" data-arg="${idx(o)}" ${o.disabled ? 'disabled' : ''} ${tipAttr(jutsuTip(j, o.cost) + overTip)}>
-      <span class="mn">${esc(j.name)} ${natChip(j.nature)}${o.copied ? '<span class="chip down">Copied</span>' : ''}</span>
-      <span class="mi">${j.power ? `POW ${j.power}` : j.category.toUpperCase()} · CK ${o.cost} · ${priLabel(j.charged ? j.priority : pri)} · ${TARGET_LABEL[j.target]}${j.charged ? ' · 2 turns' : ''}</span>
-      ${o.disabled ? `<span class="why">${esc(o.disabled)}</span>` : ''}
-      ${o.overexert ? `<span class="why">⚠ Overexert: −${o.overexert} HP + Exhausted</span>` : ''}
-    </button>`;
-  };
-  const SUB = {
-    kunai: (o) => { const k = E.getJutsu(o.jutsuId); return `POW ${k.power} · free · +2${k.target === 'allEnemies' ? ' · all enemies' : ''}`; },
-    charge: () => `+${Math.round(E.BALANCE.chargeChakra * 100)}% Chakra · −2 · vulnerable`,
-    gather: () => `+${(E.defOf(u).roles.some((r) => r === 'Sensor' || r === 'Infiltrator') ? E.BALANCE.intelGatherSpecialist : E.BALANCE.intelGather) + E.auraVal(S.battle, u.side, 'gatherBonus')} Intel · secures what you carry · −1`,
-    substitute: (o) => `CK ${o.cost} · Stance${o.note ? ` · ${o.note}` : ''}`,
-    guard: () => 'Stance · halve enemy Intel',
-    release: () => 'Stance · break genjutsu',
-    transform: (o) => o.disabled || `Stance · ${E.tfResolve(S.battle, u)} Resolve`,
-  };
-  const TIPS = {
-    kunai: KUNAI_TIP,
-    charge: 'Restore half of your max Chakra (it resolves last). You take +25% damage this turn. Passive regen is small, so this is how you refill.',
-    gather: `Priority −1. Gain ${E.BALANCE.intelGather} Intel (${E.BALANCE.intelGatherSpecialist} for Sensors and Infiltrators) A successful Gather also secures any unsecured Intel you were already carrying; the new Intel is unsecured until the end of next turn. Only a single-target move aimed at you earlier this turn stops it.`,
-    substitute: `${SUBSTITUTIONS[u.substitution].desc} Success drops to 50% / 25% if used on consecutive turns. Area attacks are only halved.`,
-    guard: 'Stance. Enemy Intel gains are halved this turn (quartered if a Sensor guards), and you take 25% less damage.',
-    release: 'Stance. Break free of genjutsu.',
-    transform: E.defOf(u).transformation?.desc || '',
-  };
-  const optBtn = (o) => `<button class="opt-btn ${isOn(o) ? 'on' : ''}" data-act="chooseAction" data-arg="${idx(o)}" ${o.disabled ? 'disabled' : ''} ${tipAttr(`<b>${esc(o.label)}</b><br>${esc(TIPS[o.type] || '')}`)}>
-      <span>${esc(o.label)}</span><span class="mi">${esc(SUB[o.type] ? SUB[o.type](o) : '')}</span></button>`;
-  const group = (title, types, hint = '') => {
-    const list = opts.filter((o) => types.includes(o.type));
-    if (!list.length) return '';
-    return `<div class="sect"><h2>${title} ${hint ? `<span class="hint muted">${hint}</span>` : ''}</h2><div class="opt-grid">${list.map(optBtn).join('')}</div></div>`;
-  };
-  return `<div class="sections">
-    <div class="sect"><h2>Jutsu <span class="hint ${u.chakra < u.maxChakra * 0.25 ? 'lowck' : 'muted'}">${u.chakra}/${u.maxChakra} Chakra${u.chakra < u.maxChakra * 0.25 ? ' — running low' : ''}</span></h2><div class="moves">${jutsu.map(moveBtn).join('')}</div></div>
-    <div class="others">
-      ${group('Tactics', GROUPS.tactics)}
-      ${group('Defense', GROUPS.defense, u.subStreak ? 'substitution less reliable' : '')}
-      ${group('Special', GROUPS.special, `Resolve ${u.resolve}`)}
-    </div>
-  </div>`;
-}
-
-function actionText(st, a) {
-  const u = st.units[a.actor];
-  const tname = (side) => {
-    const uid = a.target && st.teams[side].slots[a.target.slot];
-    return uid ? shortName(st.units[uid].name) : '';
-  };
-  switch (a.type) {
-    case 'jutsu': case 'kunai': {
-      const j = E.getJutsu(a.jutsuId || 'kunai');
-      const t = j.target === 'enemy' ? ` → ${tname(1 - u.side)}` : j.target === 'ally' ? ` → ${tname(u.side)}` : '';
-      return `${j.name}${t}${a.overexert ? ' (overexert)' : ''}`;
-    }
-    case 'weaveRelease': return `Release ${E.getJutsu(u.weaving.jutsuId).name}`;
-    case 'substitute': return SUBSTITUTIONS[u.substitution].name;
-    case 'charge': return 'Charge Chakra';
-    case 'gather': return 'Gather Intel';
-    case 'guard': return 'Guard';
-    case 'release': return 'Release genjutsu';
-    case 'transform': return E.defOf(u).transformation.name;
-    case 'none': return 'Bound';
-    case 'supportSkill': {
-      const j = E.getJutsu(E.defOf(u).supportSkill.jutsu);
-      const revive = j.effects.some((e) => e.type === 'revive');
-      const t = j.target === 'enemy' ? ` → ${tname(1 - u.side)}` : (j.target === 'ally' || j.target === 'self' || revive) ? ` → ${tname(u.side)}` : '';
-      return `${j.name}${t}`;
-    }
-    default: return a.type;
-  }
-}
-
-// ---------------------------------------------------------------- playback
-const speedLabel = () => `${Math.round(1 / S.speed)}×`;
-let advanceNow = null;
-function pause(ms) {
-  if (S.skip) return Promise.resolve();
-  return new Promise((res) => {
-    const t = setTimeout(() => { advanceNow = null; res(); }, ms * S.speed);
-    advanceNow = () => { clearTimeout(t); advanceNow = null; res(); };
-  });
-}
-
-function setText(entry) {
-  S.msg = entry;
-  const tb = document.getElementById('textbox');
-  if (!tb) return;
-  document.getElementById('tbtext').textContent = entry.text;
-  tb.classList.remove('s0', 's1');
-  if (entry.side === 0 || entry.side === 1) tb.classList.add(`s${entry.side}`);
-}
-
-const monEl = (uid) => document.querySelector(`#mon-${uid} .spr`);
-
-async function playback(events, startSnap) {
-  S.phase = 'play';
-  S.view = startSnap;
-  S.skip = false;
-  S.msg = null;
-  S.logShown = S.battle.log.length - events.length;
-  render();
-  syncField();
-  let sig = fieldSignature(S.view);
-  for (const ev of events) {
-    if (S.skip || S.screen !== 'battle') break;
-    await playEvent(ev, () => {
-      S.view = ev.snap;
-      const ns = fieldSignature(S.view);
-      if (ns !== sig) { sig = ns; redrawArena(); } else syncField();
-    });
-    S.logShown += 1;
-  }
-  if (S.screen !== 'battle') return;
-  S.view = null;
-  S.logShown = S.battle.log.length;
-  if (S.battle.winner !== null) { S.phase = 'over'; if (S.mode === 'online') netSend({ t: 'over' }); render(); syncField(); return; }
-  beginTurn();
-}
-
-// big "X uses Y!" card over the arena whenever someone acts, so moves are easy to follow
-function actionCallout(arena, e) {
-  let what = null;
-  if (e.kind === 'action' && e.jutsu) what = E.getJutsu(e.jutsu).name;
-  else if (e.act) what = e.act;
-  else if (e.kind === 'intel' && /\(reconnaissance\)/.test(e.text)) what = 'Gather Intel';
-  if (!what || !arena) return;
-  const u = e.u && vsNow().units[e.u];
-  arena.querySelectorAll('.act-callout').forEach((x) => x.remove());
-  const side = u ? u.side : e.side;
-  const el = document.createElement('div');
-  el.className = `act-callout s${side ?? 'x'}`;
-  el.innerHTML = `${u ? `<span class="who">${esc(u.name)}${e.rear ? ' · from the rear' : ''}</span>` : ''}<span class="what">${esc(what)}</span>`;
-  arena.appendChild(el);
-  setTimeout(() => el.classList.add('out'), Math.max(500, 1500 * S.speed));
-  setTimeout(() => el.remove(), Math.max(800, 1500 * S.speed) + 400);
-}
-
-// a support acting from the rear steps in behind its cell for the length of its skill
-function showRear(arena, uid) {
-  const vs = vsNow();
-  const u = vs.units[uid];
-  if (!u || document.getElementById(`mon-${uid}`)) return null;
-  const isFoe = u.side !== bottomSide();
-  const d = SHINOBI_BY_ID[u.id];
-  arena.insertAdjacentHTML('beforeend', `<div class="mon rear ${isFoe ? 'foe' : 'you'}" id="mon-${uid}"><div class="spr ${S.sprites[d.id]?.front ? 'has-art' : ''}">${sprite(d, !isFoe, false)}</div></div>`);
-  const el = document.getElementById(`mon-${uid}`);
-  requestAnimationFrame(() => el.classList.add('in'));
-  return el;
-}
-function hideRear(el) { el.classList.remove('in'); setTimeout(() => el.remove(), 300); }
-
-async function playEvent(ev, apply) {
-  const e = ev.entry;
-  const arena = document.getElementById('arena');
-  const sp = S.speed;
-  appendLog(e);
-  if (e.kind === 'turn') { apply(); setText({ text: `Turn ${e.turn}`, side: null }); await pause(700); return; }
-  // small bookkeeping events (intel from revealing a jutsu, regen, support relays) only pop up
-  if (e.minor) {
-    apply();
-    const el = monEl(e.u);
-    if (el && e.kind === 'intel' && e.amount) FX.pop(arena, el, `📜 +${e.amount}`, 'intel');
-    else if (el && e.kind === 'heal' && e.amount) { FX.pop(arena, el, `+${e.amount}`, 'heal'); }
-    await pause(380);
-    return;
-  }
-  setText(e);
-  actionCallout(arena, e);
-
-  // the attacker moves before the HP changes
-  if (e.kind === 'action' && e.jutsu) {
-    const j = E.getJutsu(e.jutsu);
-    const rearEl = e.rear ? showRear(arena, e.u) : null;
-    if (rearEl) await pause(260);
-    const user = monEl(e.u);
-    const targets = (e.targets || []).map(monEl).filter(Boolean);
-    if (user) {
-      const tMon = targets[0]?.closest('.mon');
-      const sideCls = tMon?.classList.contains('foe') ? 'foe' : 'you';
-      const sideEls = [...arena.querySelectorAll(`.mon.${sideCls}:not(.down) .spr`)];
-      const custom = await playJutsu(arena, j, user, targets, { sp, sideEls, isFoe: !!user.closest('.mon')?.classList.contains('foe') });
-      if (rearEl) hideRear(rearEl);
-      apply();
-      await pause(custom ? (e.collab ? 900 : 650) : (e.collab ? 1050 : 850));
-      return;
-    }
-    apply();
-    await pause(e.collab ? 1500 : 1300);
-    return;
-  }
-  apply();
-  const el = monEl(e.u);
-  let ms = 1000;
-  switch (e.kind) {
-    case 'damage': {
-      if (el) {
-        FX.shake(el);
-        FX.pop(arena, el, `-${e.amount}`, e.burn || e.poison ? 'status' : 'dmg', true);
-        if (e.poison) poisonBubbles(arena, el, { sp });
-        if (e.crit) FX.pop(arena, el, 'Critical!', 'crit', false, -30);
-        else if (e.adv > 1) FX.pop(arena, el, 'Super effective!', 'se', false, -30);
-        else if (e.adv < 1) FX.pop(arena, el, 'Resisted', 'nve', false, -30);
-        if (e.boom) FX.fx(arena, 'burst', FX.centerOf(el, arena)).style.background = '#ff9a3c';
-        if (e.overexert) { FX.pop(arena, el, 'Overexert!', 'crit', false, -30); FX.ring(arena, el, '', '#ff9a3c'); }
-      }
-      ms = 1150;
-      break;
-    }
-    case 'heal':
-      if (el && e.revive) {
-        el.getAnimations().forEach((a) => a.cancel());
-        FX.appear(el); FX.banner(arena, 'REVIVED!', '#7ee08a');
-      }
-      if (el) { FX.ring(arena, el, 'heal', e.chakra ? '#4fb3ff' : null); if (e.amount) FX.pop(arena, el, `+${e.amount}${e.chakra ? ' CK' : ''}`, 'heal'); }
-      ms = e.revive ? 1700 : 1000;
-      break;
-    case 'ko':
-      if (el) FX.faint(el);
-      ms = 1400;
-      break;
-    case 'sub':
-      if (el && e.rotation) {
-        FX.ring(arena, el, '', '#7fd8ff'); FX.ring(arena, el, 'aura', '#7fd8ff');
-        FX.pop(arena, el, 'Rotation!', 'sub', true);
-        ms = 1200;
-      } else if (el && e.negated) {
-        if (e.subType === 'log') logSubstitute(arena, el, { sp });
-        else if (!(e.decoy && playDecoy(arena, e.decoyFrom, el, { sp }))) poof(arena, el, { sp });
-        FX.pop(arena, el, e.decoy ? 'Decoy!' : 'Substitution!', 'sub', true);
-        ms = 1300;
-      } else if (el) { FX.ring(arena, el, '', '#c9d0dd'); }
-      break;
-    case 'status':
-      if (el) { FX.ring(arena, el, '', STATUS_COLOR[e.status] || '#ffcf9e'); if (e.status) FX.pop(arena, el, STATUS_NAME[e.status], 'status'); }
-      if (el && e.status === 'poison') poisonBubbles(arena, el, { sp });
-      break;
-    case 'intel':
-      if (el) {
-        if (e.secured) FX.pop(arena, el, `📜 Secured +${e.secured}`, 'intel');
-        else if (e.amount) FX.pop(arena, el, `📜 +${e.amount}`, 'intel');
-        else if (/lost/.test(e.text)) FX.pop(arena, el, '📜 Intel lost', 'dmg');
-      }
-      ms = 1000;
-      break;
-    case 'special':
-      if (e.clash) { FX.banner(arena, 'JUTSU CLASH!', '#ff5c5c'); ms = 1700; }
-      else if (e.transform) {
-        if (el) { FX.ring(arena, el, 'aura'); FX.appear(el); }
-        FX.banner(arena, E.defOf(S.battle.units[e.u]).transformation.name.toUpperCase(), '#ffc83d'); ms = 1800;
-      } else if (e.weave) { if (el) FX.ring(arena, el, 'gen'); ms = 1200; }
-      else if (e.survive) { if (el) { FX.ring(arena, el, 'aura'); FX.pop(arena, el, 'Survived!', 'se', true); } ms = 1500; }
-      else if (e.bodyguard) { const g = monEl(e.bodyguard); if (el) FX.ring(arena, el, 'aura', '#9fe7ff'); if (g) FX.pop(arena, g, 'Protected!', 'sub', true); ms = 1300; }
-      else if (e.copy) { if (el) FX.pop(arena, el, 'Copied!', 'se', true); ms = 1300; }
-      else if (e.auraStage) { FX.banner(arena, `SUPPORT STAGE ${e.auraStage}`, e.side === 0 ? '#4fa8ff' : '#ff6a4d'); ms = 1800; }
-      else ms = 1300;
-      break;
-    case 'milestone': {
-      const m = e.text.match(/reached (\d+) Intel/);
-      if (m) { FX.banner(arena, `INTEL ${m[1]}`, '#b98cff'); ms = 1800; } else ms = 1400;
-      break;
-    }
-    case 'system':
-      if (S.battle.winner !== null) FX.banner(arena, S.battle.winner === 'draw' ? 'DRAW' : `${S.names[S.battle.winner].toUpperCase()} WINS`, '#3ddc84');
-      ms = 2200;
-      break;
-    case 'info':
-      if (e.dodge && el) FX.pop(arena, el, 'Dodged!', 'sub', true);
-      break;
-    default: break;
-  }
-  if (/flinch/.test(e.text) && el) FX.pop(arena, el, 'Flinched!', 'status', true);
-  if (/cannot move|can't move|does nothing/.test(e.text) && el) FX.shake(el);
-  await pause(ms);
-}
-
-// ---------------------------------------------------------------- flow
-function newBuilder(side) {
-  S.builder = { side, members: [null, null, null, null], sel: 0, era: 'all', errors: [] };
-  if (S.specs[side]) S.builder.members = S.specs[side].members.map((m) => ({ ...m, loadout: [...m.loadout] }));
-  S.screen = 'builder';
-}
-
-function showPass(side, note, next) {
-  if (S.mode !== 'hotseat') { next(); return; }
-  S.passTo = side; S.passNote = note; S.passNext = next; S.screen = 'pass';
+function place(u, s) {
+  if (locked()) return; const v = st.view, c = v.hand.find(x => x.u === u); if (!c || staged.some(p => p.uid === u)) return;
+  if (c.cost > energyLeft(v)) toast(`${card[c.i].name} costs ${c.cost}. You have ${energyLeft(v)} Chakra left.`);
+  else if (shutTo(v, s, c)) toast(shutTo(v, s, c));
+  else if (spaceAt(v, s) <= 0) toast('Your side of that location is full.');
+  else staged.push({ uid: u, s });
+  if (popCard) closeSheet();
   render();
 }
+// plan a move or an Activate Jutsu for a card already in play
+function use(u, how, s) {
+  if (locked()) return closeSheet();
+  if (s !== undefined && spaceAt(st.view, s) <= 0) return toast('Your side of that location is full.');
+  staged = staged.filter(p => p.uid !== u); staged.push({ uid: u, ...(s === undefined ? {} : { s }), [how]: 1 }); closeSheet(); render();
+}
+// drop anything that no longer fits, for example after taking back a move that freed a slot
+function trim() { const v = st.view; for (const s of [0, 1, 2]) while (spaceAt(v, s) < 0) { const k = staged.findLastIndex(p => p.s === s); if (k < 0) break; staged.splice(k, 1); toast('There was no room left for that, so it’s back in your hand.'); } }
+function endTurn() { if (locked()) return; waiting = true; sock.emit('end', { match: st.match, turn: st.view.turn, plays: staged }); render(); }
+const myName = () => store.get('name', '');
+function openEdit(d) { tab = 'decks'; edit = { id: d.id || 'my' + Date.now(), name: d.name, cards: d.cards.slice() }; filter = 'All'; go('edit'); }
 
-function startBattle() {
-  S.battle = E.createBattle(S.specs, { seed: Date.now() & 0x7fffffff, names: S.names });
-  S.logShown = S.battle.log.length;
-  S.view = null;
-  beginTurn();
-}
-
-function beginTurn() {
-  const st = S.battle;
-  S.choices = [{}, {}];
-  S.preview = null;
-  let first = 0;
-  if (st.teams[0].preview && !st.teams[1].preview) first = 1;
-  S.order = [first, 1 - first];
-  S.step = 0;
-  nextStep();
-}
-
-function nextStep() {
-  const st = S.battle;
-  if (S.mode === 'online') { onlineTurn(); return; }
-  if (S.step >= 2) { resolve(); return; }
-  const side = S.order[S.step];
-  for (const u of E.onField(st, side)) {
-    const opts = E.availableActions(st, u.uid);
-    if (opts.length === 1 && (opts[0].type === 'none' || opts[0].type === 'weaveRelease')) S.choices[side][u.uid] = { actor: u.uid, type: opts[0].type };
-  }
-  if (S.mode === 'cpu' && side === 1) {
-    let picks;
-    if (S.cpuLevel === 'normal') picks = chooseActions(st, 1);
-    else {
-      // with the Intel preview the CPU gets to see one of your orders, same as you would
-      const yours = Object.values(S.choices[0]);
-      const known = st.teams[1].preview && !st.teams[0].preview && yours.length ? [yours[Math.floor(Math.random() * yours.length)]] : [];
-      picks = chooseActionsSmart(st, 1, Math.random, { known });
-    }
-    for (const a of picks) S.choices[1][a.actor] = a;
-    S.step += 1;
-    nextStep();
-    return;
-  }
-  const go = () => {
-    S.side = side;
-    S.pending = null;
-    S.preview = null;
-    const otherSide = 1 - side;
-    if (S.step === 1 && st.teams[side].preview && !st.teams[otherSide].preview) {
-      const list = Object.values(S.choices[otherSide]);
-      if (list.length) {
-        const a = list[Math.floor(Math.random() * list.length)];
-        S.preview = `${st.units[a.actor].name} is planning: ${actionText(st, a)}.`;
-      }
-    }
-    const firstOpen = E.onField(st, side).find((u) => !S.choices[side][u.uid]);
-    S.actor = (firstOpen || E.onField(st, side)[0])?.uid || null;
-    S.screen = 'battle';
-    S.phase = 'select';
-    render();
-    syncField();
-  };
-  showPass(side, `Turn ${st.turn}: choose your orders.`, go);
-}
-
-function resolve(pair) {
-  const st = S.battle;
-  const actions = pair ? [...pair[0], ...pair[1]] : [...Object.values(S.choices[0]), ...Object.values(S.choices[1])];
-  const startSnap = E.snapshot(st);
-  const events = [];
-  E.resolveTurn(st, actions, { onLog: (entry, state) => events.push({ entry, snap: E.snapshot(state) }) });
-  S.screen = 'battle';
-  playback(events, startSnap);
-}
-
-function commit(action) {
-  const st = S.battle;
-  S.choices[S.side][action.actor] = action;
-  const next = E.onField(st, S.side).find((u) => !S.choices[S.side][u.uid]);
-  if (next) S.actor = next.uid;
-  render();
-  syncField();
-}
-
-// ---------------------------------------------------------------- online
-// Both browsers run the same deterministic battle from (specs, seed). The server only
-// relays: it collects each side's orders and sends the same pair to both players.
-function modeLabel() {
-  if (S.mode === 'cpu') return 'Vs CPU';
-  if (S.mode === 'online') return `Online${S.net?.code ? ` · Room ${S.net.code}` : ''}`;
-  return 'Hot-seat';
-}
-const loadName = () => { try { return localStorage.getItem('ss-name') || ''; } catch { return ''; } };
-const saveName = (n) => { try { localStorage.setItem('ss-name', n); } catch {} };
-const SESSION_KEY = 'ss-room';
-const loadSession = () => { try { return JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null'); } catch { return null; } };
-const saveSession = (v) => { try { v ? sessionStorage.setItem(SESSION_KEY, JSON.stringify(v)) : sessionStorage.removeItem(SESSION_KEY); } catch {} };
-
-function netState() {
-  if (!S.net) S.net = { ws: null, code: null, token: null, status: 'idle', connected: [false, false], ready: [false, false], error: '', joinCode: '', oppReady: false, submitted: false, awaitPreview: false, rematchSent: false, rematchAsk: false, queue: [], retry: 0 };
-  return S.net;
-}
-
-function netConnect() {
-  const n = netState();
-  if (n.ws && (n.ws.readyState === 0 || n.ws.readyState === 1)) return;
-  const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
-  n.ws = ws;
-  n.status = 'connecting';
-  ws.onopen = () => {
-    n.status = 'open'; n.retry = 0;
-    if (n.code && n.token) ws.send(JSON.stringify({ t: 'rejoin', code: n.code, token: n.token }));
-    for (const m of n.queue.splice(0)) ws.send(JSON.stringify(m));
-    refreshOnline();
-  };
-  ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } onNet(m); };
-  ws.onclose = () => {
-    if (n.ws !== ws) return;
-    n.ws = null;
-    if (S.mode !== 'online' || !n.code) { n.status = 'idle'; return; }
-    n.status = 'reconnecting';
-    refreshOnline();
-    setTimeout(() => { if (S.mode === 'online' && n.code && !n.ws) netConnect(); }, Math.min(8000, 1000 * 2 ** n.retry++));
-  };
-}
-function netSend(msg) {
-  const n = netState();
-  if (n.ws && n.ws.readyState === 1) n.ws.send(JSON.stringify(msg));
-  else { n.queue.push(msg); netConnect(); }
-}
-function netLeave() {
-  const n = S.net;
-  if (!n) return;
-  if (n.ws && n.ws.readyState === 1 && n.code) n.ws.send(JSON.stringify({ t: 'leave' }));
-  const ws = n.ws;
-  S.net = null; saveSession(null);
-  try { ws?.close(); } catch {}
-  if (S.mode === 'online') S.mode = null;
-  history.replaceState(null, '', location.pathname);
-}
-
-// redraw the parts of the screen that show connection state, without disturbing playback
-function refreshOnline() {
-  if (S.screen === 'lobby' || S.screen === 'builder') { render(); return; }
-  if (S.screen === 'battle' && S.phase !== 'play') {
-    const c = document.getElementById('controls');
-    if (c) c.innerHTML = controlsHtml();
-  }
-  const b = document.getElementById('netBanner');
-  if (b) b.outerHTML = netBanner();
-  else if (S.screen === 'battle') document.querySelector('.battle')?.insertAdjacentHTML('afterbegin', netBanner());
-}
-function netBanner() {
-  const n = S.net;
-  if (!n || S.mode !== 'online') return '<div id="netBanner" class="hidden"></div>';
-  let text = '';
-  if (n.status === 'reconnecting' || n.status === 'connecting') text = 'Connection lost — reconnecting…';
-  else if (n.code && n.connected[1 - S.me] === false && n.seenPeer) text = `${sideName(1 - S.me)} disconnected — waiting for them to come back…`;
-  return `<div id="netBanner" class="net-banner ${text ? '' : 'hidden'}">${esc(text)}</div>`;
-}
-
-function onNet(m) {
-  const n = netState();
-  switch (m.t) {
-    case 'room': {
-      n.code = m.code; n.token = m.token; S.me = m.side; n.connected = m.connected; n.ready = m.ready; n.error = '';
-      S.names = m.names; S.mode = 'online';
-      if (n.connected[1 - S.me]) n.seenPeer = true;
-      saveSession({ code: n.code, token: n.token });
-      history.replaceState(null, '', `${location.pathname}?room=${n.code}`);
-      if (S.screen === 'lobby' || S.screen === 'title') { newBuilder(S.me); S.builder.waiting = n.ready[S.me]; S.screen = n.ready[S.me] ? 'lobby' : 'builder'; }
-      render();
-      return;
-    }
-    case 'peer': {
-      n.connected = m.connected; n.ready = m.ready;
-      if (n.connected[1 - S.me]) n.seenPeer = true;
-      // keep my own typed name; take the opponent's from the server
-      S.names[1 - S.me] = m.names[1 - S.me];
-      if (S.battle && S.screen === 'battle') S.battle.teams[1 - S.me].name = S.names[1 - S.me];
-      refreshOnline();
-      return;
-    }
-    case 'error': n.error = m.msg; if (S.screen === 'builder' && S.builder) { S.builder.errors = [m.msg]; S.builder.waiting = false; } render(); return;
-    case 'gone': saveSession(null); n.code = null; n.token = null; n.error = 'That room has closed.'; S.mode = 'online'; S.screen = 'lobby'; history.replaceState(null, '', location.pathname); render(); return;
-    case 'left': {
-      n.error = `${S.names[1 - S.me]} left the room. Share the code to play someone else.`;
-      S.names = m.names; n.connected[1 - S.me] = false; n.ready = [false, false]; n.seenPeer = false;
-      S.battle = null; S.skip = true; S.specs = [null, null];
-      newBuilder(S.me); S.screen = 'lobby'; render();
-      return;
-    }
-    case 'start': {
-      S.specs = m.specs; S.names = m.names; S.netSeed = m.seed;
-      S.battle = E.createBattle(S.specs, { seed: m.seed, names: S.names });
-      S.logShown = S.battle.log.length; S.view = null;
-      Object.assign(n, { rematchSent: false, rematchAsk: false });
-      beginTurn();
-      return;
-    }
-    case 'sync': {
-      // a quick reconnect mid-battle: we're still in step, so just catch up
-      if (S.battle && S.netSeed === m.seed && S.screen === 'battle' && m.history.length >= S.netTurn && m.history.length <= S.netTurn + 1) {
-        if (m.history.length === S.netTurn + 1 && S.phase === 'select') onNet({ t: 'resolve', turn: S.netTurn, actions: m.history[S.netTurn] });
-        else if (S.phase === 'select' && n.submitted && !m.submitted) { n.submitted = false; onlineConfirm(); }
-        return;
-      }
-      S.netSeed = m.seed;
-      S.specs = m.specs; S.names = m.names;
-      const st = E.createBattle(S.specs, { seed: m.seed, names: S.names });
-      for (const pair of m.history) E.resolveTurn(st, [...pair[0], ...pair[1]]);
-      S.battle = st; S.view = null; S.logShown = st.log.length; S.skip = true;
-      if (st.winner !== null) { S.screen = 'battle'; S.phase = 'over'; render(); syncField(); return; }
-      n.resumeSubmitted = m.submitted;
-      beginTurn();
-      return;
-    }
-    case 'opponentReady': n.oppReady = true; refreshOnline(); return;
-    case 'preview': {
-      if (!S.battle || m.turn !== S.netTurn) return;
-      const a = m.action;
-      const u = S.battle.units[a?.actor];
-      if (u) S.preview = `${u.name} is planning: ${actionText(S.battle, a)}.`;
-      n.awaitPreview = false;
-      if (S.phase === 'select') { render(); syncField(); }
-      return;
-    }
-    case 'resolve': {
-      if (!S.battle || m.turn !== S.netTurn) return;
-      n.submitted = false; n.awaitPreview = false; n.oppReady = false;
-      S.netTurn += 1;
-      resolve(m.actions);
-      return;
-    }
-    case 'rematchAsk': n.rematchAsk = true; refreshOnline(); return;
-    case 'rebuild': {
-      S.names = m.names; S.battle = null; S.specs = [null, null];
-      n.ready = [false, false]; n.rematchSent = false; n.rematchAsk = false;
-      newBuilder(S.me); render();
-      return;
-    }
-    default:
-  }
-}
-
-// one turn of online order selection: only my side chooses
-function onlineTurn() {
-  const st = S.battle;
-  const n = netState();
-  const me = S.me;
-  S.netTurn = st.turn - 1;
-  S.choices = [{}, {}];
-  for (const u of E.onField(st, me)) {
-    const opts = E.availableActions(st, u.uid);
-    if (opts.length === 1 && (opts[0].type === 'none' || opts[0].type === 'weaveRelease')) S.choices[me][u.uid] = { actor: u.uid, type: opts[0].type };
-  }
-  S.side = me; S.pending = null; S.preview = null;
-  n.submitted = !!n.resumeSubmitted; n.resumeSubmitted = false;
-  n.awaitPreview = false; n.oppReady = false;
-  if (!n.submitted && st.teams[me].preview && !st.teams[1 - me].preview) { n.awaitPreview = true; netSend({ t: 'wantPreview', turn: S.netTurn }); }
-  const firstOpen = E.onField(st, me).find((u) => !S.choices[me][u.uid]);
-  S.actor = (firstOpen || E.onField(st, me)[0])?.uid || null;
-  S.screen = 'battle'; S.phase = 'select';
-  render(); syncField();
-  if (!n.submitted && !firstOpen && !n.awaitPreview) onlineConfirm(); // nothing to choose this turn
-}
-function onlineConfirm() {
-  const n = netState();
-  const mine = E.onField(S.battle, S.me);
-  if (!mine.every((x) => S.choices[S.me][x.uid])) return;
-  n.submitted = true;
-  const supUid = S.battle.teams[S.me].supportUid;
-  netSend({ t: 'orders', turn: S.netTurn, actions: [...mine.map((x) => S.choices[S.me][x.uid]), ...(S.choices[S.me][supUid] ? [S.choices[S.me][supUid]] : [])] });
-  render(); syncField();
-}
-function onlineReady() {
-  const n = netState();
-  S.builder.waiting = true;
-  saveName(S.names[S.me]);
-  netSend({ t: 'team', name: S.names[S.me], spec: { members: S.specs[S.me].members } });
-  n.ready[S.me] = true;
-  S.screen = 'lobby';
-  render();
-}
-
-function onlineWaitHtml() {
-  const n = S.net;
-  const st = S.battle;
-  const mine = E.onField(st, S.me);
-  const opp = sideName(1 - S.me);
-  const body = n.awaitPreview
-    ? `🕵️ <b>Intel advantage:</b> waiting for ${opp} to lock in so you can see one of their planned moves…`
-    : `Orders sent — waiting for ${opp}${n.oppReady ? '' : ' to choose'}…`;
-  return `<div class="card cmd waiting">
-    <div class="wait-line"><span class="spin"></span><span>${body}</span></div>
-    ${n.submitted ? `<div class="orders"><div class="list">${mine.map((x) => `<span class="o"><b>${esc(shortName(x.name))}:</b> ${esc(actionText(st, S.choices[S.me][x.uid] || { type: 'none' }))}</span>`).join('')}</div></div>` : ''}
-  </div>`;
-}
-function onlineOverButtons() {
-  const n = S.net || {};
-  return `<div class="row">
-    ${n.rematchAsk && !n.rematchSent ? `<span class="small">${sideName(1 - S.me)} wants a rematch!</span>` : ''}
-    <button class="primary" data-act="rematch" ${n.rematchSent ? 'disabled' : ''}>${n.rematchSent ? 'Waiting for opponent…' : 'Rematch'}</button>
-    <button data-act="newTeams">New teams</button><button class="ghost" data-act="toTitle">Leave</button></div>`;
-}
-function shareLink() { return `${location.origin}${location.pathname}?room=${S.net?.code || ''}`; }
-function onlineBuilderNote() {
-  const n = S.net || {};
-  const opp = 1 - S.me;
-  const oppTxt = !n.connected?.[opp] ? 'waiting for an opponent to join' : n.ready?.[opp] ? `${sideName(opp)} is ready` : `${sideName(opp)} is building`;
-  return `<span class="room-pill">Room <b>${esc(n.code || '…')}</b> <button class="small ghost" data-act="copyLink">Copy link</button> <span class="muted small">· ${esc(oppTxt)}</span></span>`;
-}
-
-function lobbyHtml() {
-  const n = netState();
-  const inRoom = !!n.code;
-  const opp = 1 - S.me;
-  const err = n.error ? `<div class="errors">${esc(n.error)}</div>` : '';
-  if (!inRoom) {
-    return `<div class="lobby card">
-      <h2>🌐 Online Battle</h2>
-      <p class="muted">Play a friend on another device. One of you creates a room and shares the code or link.</p>
-      <label class="small muted">Your name <input type="text" id="lobbyName" maxlength="18" value="${esc(loadName())}" placeholder="Player"></label>
-      <div class="lobby-actions">
-        <button class="primary big" data-act="createRoom">Create room</button>
-        <div class="join-row"><input type="text" id="joinCode" maxlength="4" placeholder="CODE" value="${esc(n.joinCode || '')}" autocomplete="off"><button class="big" data-act="joinRoom">Join</button></div>
-      </div>
-      ${n.status === 'connecting' ? '<p class="muted small">Connecting…</p>' : ''}
-      ${err}
-      <div class="row" style="margin-top:14px"><button class="ghost" data-act="toTitle">Back</button></div>
-    </div>`;
-  }
-  const meReady = n.ready[S.me];
-  return `<div class="lobby card">
-    <h2>Room <span class="room-code">${esc(n.code)}</span></h2>
-    <div class="share"><input type="text" readonly value="${esc(shareLink())}" id="shareLink"><button data-act="copyLink">Copy link</button></div>
-    <div class="lobby-players">
-      ${[0, 1].map((i) => `<div class="lp ${i === S.me ? 'me' : ''}"><b>${n.connected[i] || i === S.me ? sideName(i) : '—'}</b>${i === S.me ? ' (you)' : ''}
-        <span class="muted small">${!n.connected[i] && i !== S.me ? 'not here yet' : n.ready[i] ? '✓ team ready' : 'building team…'}</span></div>`).join('')}
-    </div>
-    ${err}
-    <div class="wait-line">${n.status !== 'open' ? '<span class="spin"></span>Reconnecting…' : meReady ? `<span class="spin"></span>${n.connected[opp] ? `Waiting for ${sideName(opp)} to finish their team…` : 'Waiting for an opponent to join — send them the code or link.'}` : ''}</div>
-    <div class="row" style="margin-top:14px">
-      ${meReady ? '<button data-act="editTeam">Edit my team</button>' : '<button class="primary" data-act="editTeam">Build my team</button>'}
-      <span class="grow"></span><button class="ghost" data-act="toTitle">Leave room</button>
-    </div>
-  </div>`;
-}
-
-const ONLINE_ACTIONS = {
-  openLobby() {
-    netLeave();
-    S.mode = 'online'; netState(); S.screen = 'lobby'; render(); netConnect();
+const ACT = {
+  close: closeSheet, help, end: endTurn, skip() { fast = true; if (playSteps.wake) playSteps.wake(); }, result,
+  cpu() { sock.emit('cpu', { name: myName(), deck: deckOf(chosen).cards, foe: foeDeck }); }, create() { sock.emit('create', { name: myName() }); },
+  ready() { sock.emit('deck', { deck: st.ready ? null : deckOf(chosen).cards }); },
+  async copyCode() { try { await navigator.clipboard.writeText(st.code); toast('Code copied.'); } catch { toast(`The code is ${st.code}.`); } },
+  log() { sheet(head('Turn log') + `<div class="logSheet">${logHTML(logLines())}</div>`); }, turn() { const f = $('.flipper'); f.classList.toggle('back-up'); },
+  flag() { if (st.over) return result(); sheet(head('Concede this match?') + `<p>${esc(st.foe.name)} will win.</p><div class="btns"><button class="btn red" data-act="concede">Concede</button><button class="btn" data-act="close">Keep playing</button></div>`); },
+  concede() { closeSheet(); fast = true; if (playSteps.wake) playSteps.wake(); sock.emit('concede'); }, again() { sock.emit('again'); }, redeck() { sock.emit('redeck'); }, leave() { closeSheet(); sock.emit('leave'); },
+  newDeck() { openEdit({ name: `Bingo book ${myDecks.length + 1}`, cards: [] }); },
+  async saveDeck() {
+    if (edit.busy) return; const d = { id: edit.id, name: edit.name.trim() || 'My bingo book', cards: edit.cards.slice() }; edit.busy = true;
+    try { await putDeck(d); } catch (e) { edit.busy = false; return toast(e.message); }
+    if (full(d)) { chosen = d.id; store.set('chosen', chosen); } toast(full(d) ? 'Bingo book saved.' : 'Saved. Add more cards before you play it.'); if (!st && page === 'edit') go('decks');
   },
-  createRoom() {
-    const name = document.getElementById('lobbyName')?.value.trim() || 'Player 1';
-    saveName(name); S.names = [name, 'Player 2'];
-    netSend({ t: 'create', name });
-  },
-  joinRoom() {
-    const code = (document.getElementById('joinCode')?.value || '').trim().toUpperCase();
-    const name = document.getElementById('lobbyName')?.value.trim() || 'Player 2';
-    netState().joinCode = code;
-    if (code.length !== 4) { S.net.error = 'Enter the 4-letter room code.'; render(); return; }
-    saveName(name);
-    netSend({ t: 'join', code, name });
-  },
-  editTeam() {
-    const n = netState();
-    if (n.ready[S.me]) { netSend({ t: 'unready' }); n.ready[S.me] = false; }
-    if (!S.builder || S.builder.side !== S.me) newBuilder(S.me);
-    S.screen = 'builder'; render();
-  },
-  copyLink() {
-    const link = shareLink();
-    navigator.clipboard?.writeText(link).then(() => {
-      document.querySelectorAll('[data-act=copyLink]').forEach((b) => { const t = b.textContent; b.textContent = 'Copied!'; setTimeout(() => { b.textContent = t; }, 1200); });
-    }).catch(() => { document.getElementById('shareLink')?.select(); });
-  },
+  signin() { acctSheet(false); }, signup() { acctSheet(true); },
+  async logout() { try { await api('/api/account/logout', 'POST', {}); } catch (e) { return toast(e.message); } acct.user = null; myDecks = tidy(store.get('decks', [])); if (!allDecks().some(d => d.id === chosen)) chosen = 'destroy'; toast('Signed out.'); render(); },
 };
-
-// reopen an online room after a refresh, or jump into the lobby from a shared link
-function bootOnline() {
-  const params = new URLSearchParams(location.search);
-  const code = (params.get('room') || '').toUpperCase();
-  const sess = loadSession();
-  if (sess && (!code || sess.code === code)) {
-    S.mode = 'online';
-    const n = netState(); n.code = sess.code; n.token = sess.token;
-    S.screen = 'lobby';
-    netConnect();
-    return;
+function toggle(id) { const k = edit.cards.indexOf(id); if (k >= 0) edit.cards.splice(k, 1); else if (edit.cards.length >= 12) return toast('A bingo book holds 12 cards. Take one out first.'); else edit.cards.push(id); closeSheet(); render(); }
+let justDragged = false;
+document.addEventListener('click', e => {
+  if (justDragged) { justDragged = false; return; }
+  if (e.target.id === 'sheet') return closeSheet();
+  const b = e.target.closest('button'), d = b ? b.dataset : {};
+  if (d.act) return ACT[d.act]();
+  if (!b) return;
+  if (d.go) return go(d.go);
+  if (d.tab) { if (tab !== d.tab) { tab = d.tab; filter = 'All'; render(); scrollTo(0, 0); } return; }
+  if (d.filter) { filter = d.filter; return render(); }
+  if (d.hand) {
+    const v = view(), c = v.hand.find(x => x.u === +d.hand), left = locked() ? 0 : energyLeft(v), ok = c.cost <= left;
+    const acts = locked() ? '' : ok ? `<div class="where">${v.stages.map((t, k) => `<button class="btn go" data-place="${k}" ${spaceAt(v, k) > 0 && !shutTo(v, k, c) ? '' : 'disabled'}>${laneName(v, k)}</button>`).join('')}</div>` : `<p class="cant">You have ${left} Chakra left, and this costs ${c.cost}.</p>`;
+    return cardPop(c.i, { p: c.p, cost: c.cost, hand: locked() ? null : c.u }, ok && acts ? `<p>Play it at</p>${acts}` : acts, b);
   }
-  if (code) {
-    S.mode = 'online'; const n = netState(); n.joinCode = code; S.screen = 'lobby'; netConnect();
+  if (d.place) return place(popCard, +d.place);
+  if (d.staged) { const c = view().hand.find(x => x.u === +d.staged); return cardPop(c.i, { p: c.p, cost: c.cost }, `<button class="btn go" data-unstage="${c.u}">Take back to hand</button>`, b); }
+  if (d.unstage) { staged = staged.filter(p => p.uid !== +d.unstage); trim(); closeSheet(); return render(); }
+  if (d.look) {
+    const v = view(), k = v.stages.findIndex(t => [...t.me, ...t.foe].some(x => x.u === +d.u)), c = [...v.stages[k].me, ...v.stages[k].foe].find(x => x.u === +d.u), p = planned(c.u), own = v.stages[k].me.includes(c); let acts = '';
+    const lanes = how => `<p>Move to</p><div class="where two">${[0, 1, 2].filter(t => t !== k).map(t => `<button class="btn go" data-use="${c.u}" data-how="${how}" data-to="${t}" ${spaceAt(v, t) > 0 ? '' : 'disabled'}>${laneName(v, t)}</button>`).join('')}</div>`;
+    if (own && !locked()) acts = p ? `<button class="btn go" data-unstage="${c.u}">Cancel ${p.mv ? 'the move' : 'Activate'}</button>` : c.mv ? lanes('mv') : c.ac ? (c.i === 'guy' ? lanes('act').replace('Move to', 'Activate and move to') : `<button class="btn go" data-use="${c.u}" data-how="act">Activate</button>`) : '';
+    return cardPop(d.look, { p: c.p, muted: c.m, mask: c.k, fog: !own && v.stages[k].fog }, acts, b);
   }
-}
+  if (d.use) return use(+d.use, d.how, d.to === undefined ? undefined : +d.to);
+  if (d.stage) { const s = stage[d.stage]; return sheet(head(s.name) + `<p>${s.text}</p>${s.tier === 'mission' ? '<p class="hint">If the mission is tied, higher total Combat Power wins.</p>' : ''}`); }
+  if (d.toggle) return toggle(d.toggle);
+  if (d.card) return cardPop(d.card, {}, page === 'edit' && !st ? `<button class="btn go" data-toggle="${d.card}">${edit.cards.includes(d.card) ? 'Take out' : 'Add to bingo book'}</button>` : '', b);
+  if (d.copy) { const x = deckOf(d.copy); return openEdit({ name: `${x.name} 2`.slice(0, 24), cards: x.cards }); }
+  if (d.edit) return openEdit(deckOf(d.edit));
+  if (d.del) { const x = deckOf(d.del); return sheet(head('Delete this bingo book?') + `<p>${esc(x.name)} will be gone for good.</p><div class="btns"><button class="btn red" data-gone="${esc(d.del)}">Delete</button><button class="btn" data-act="close">Keep it</button></div>`); }
+  if (d.gone) { b.disabled = true; return dropDeck(d.gone).then(() => { if (chosen === d.gone) chosen = 'destroy'; closeSheet(); toast('Bingo book deleted.'); render(); }, err => { closeSheet(); toast(err.message); }); }
+  if (d.deck) { if (page === 'decks' && !st) { const x = deckOf(d.deck); return sheet(head(esc(x.name)) + (x.plan ? `<p>${x.plan}</p>` : '') + `<div class="pool" style="margin-top:12px">${x.cards.slice().sort((a, b) => card[a].cost - card[b].cost).map(c => `<button data-card="${c}">${cardHTML(c, { cost: card[c].cost })}</button>`).join('')}</div>`); } chosen = d.deck; store.set('chosen', chosen); if (st && st.ready) sock.emit('deck', { deck: deckOf(chosen).cards }); return render(); }
+});
+document.addEventListener('input', e => { if (e.target.id === 'name') store.set('name', e.target.value); if (e.target.id === 'deckName') edit.name = e.target.value; if (e.target.id === 'foeDeck') foeDeck = e.target.value; });
+document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'acctForm') return sendAcct(e.target); if (e.target.id === 'joinForm') sock.emit('join', { name: myName(), code: $('#code').value }); });
+document.addEventListener('keydown', e => { if (e.target.dataset && e.target.dataset.tab && /^Arrow(Left|Right)$/.test(e.key)) { document.querySelector('[data-tab]:not([aria-selected=true])').click(); document.querySelector('[data-tab][aria-selected=true]').focus(); } if (e.key === 'Escape') { if (!$('#sheet').hidden) closeSheet(); } if ('123'.includes(e.key) && popCard && st) place(popCard, e.key - 1); });
 
-// ---------------------------------------------------------------- actions
-const ACTIONS = {
-  startHotseat() { S.mode = 'hotseat'; S.names = ['Player 1', 'Player 2']; S.specs = [null, null]; newBuilder(0); render(); },
-  startCpu() { S.mode = 'cpu'; S.names = ['Player 1', 'CPU']; S.specs = [null, null]; newBuilder(0); render(); },
-  cpuLevel(v) { S.cpuLevel = v; try { localStorage.setItem('ss-cpu', v); } catch {} },
-  toggleRules() { S.showRules = !S.showRules; render(); },
-  toTitle() { if (S.mode === 'online') netLeave(); S.screen = 'title'; render(); },
-  openDex() { S.dex.from = S.screen === 'dex' ? S.dex.from : S.screen; S.screen = 'dex'; render(); window.scrollTo(0, 0); },
-  closeDex() { S.screen = S.dex.from && S.dex.from !== 'dex' && S.dex.from !== 'battle' ? S.dex.from : 'title'; render(); },
-  dexMode(m) { S.dex.mode = m; render(); },
-  jdexSel(id) { const fromOther = S.dex.mode !== 'jutsu'; S.dex.mode = 'jutsu'; S.dex.jid = id; if (fromOther && !jdexList().some((x) => x.id === id)) { S.dex.jcat = 'all'; S.dex.jquery = ''; } render(); if (fromOther) revealSel(); if (fromOther || window.innerWidth < 900) document.querySelector('.dex-main')?.scrollIntoView({ behavior: 'smooth' }); },
-  jdexCat(c) { S.dex.jcat = c; render(); },
-  jdexSort(v) { S.dex.jsort = v; render(); },
-  dexSel(id) { const fromOther = S.dex.mode !== 'shinobi'; S.dex.mode = 'shinobi'; if (fromOther && !dexList().some((x) => x.id === id)) { S.dex.era = 'all'; S.dex.query = ''; } S.dex.id = id; S.dex.tf = false; render(); if (fromOther) { revealSel(); window.scrollTo(0, 0); return; } if (window.innerWidth < 900) document.querySelector('.dex-main')?.scrollIntoView({ behavior: 'smooth' }); },
-  dexOf(id) { S.dex.id = id; S.dex.tf = false; S.dex.era = 'all'; S.dex.query = ''; ACTIONS.openDex(); },
-  dexEra(e) { S.dex.era = e; render(); },
-  dexTf(v) { S.dex.tf = v === '1'; render(); },
-  dexSort(v) { S.dex.sort = v; render(); },
-  bRole(v) { S.builder.role = v; render(); },
-  bNature(v) { S.builder.nature = v; render(); },
-  bSort(v) { S.builder.sort = v; render(); },
-  rename(v) { S.names[S.builder.side] = v.trim() || `Player ${S.builder.side + 1}`; if (S.mode === 'online') { saveName(S.names[S.me]); netSend({ t: 'name', name: S.names[S.me] }); } },
-  era(e) { S.builder.era = e; render(); },
-  pick(id) {
-    const b = S.builder;
-    const s = SHINOBI_BY_ID[id];
-    b.members[b.sel] = { id, loadout: [...s.defaultLoadout], substitution: s.substitutions[0] };
-    const nextEmpty = b.members.findIndex((m) => !m);
-    if (nextEmpty !== -1) b.sel = nextEmpty;
-    b.errors = [];
-    render();
-  },
-  selSlot(i) { S.builder.sel = Number(i); render(); },
-  removeMember() { S.builder.members[S.builder.sel] = null; render(); },
-  toggleJutsu(id) {
-    const m = S.builder.members[S.builder.sel];
-    if (m.loadout.includes(id)) m.loadout = m.loadout.filter((j) => j !== id);
-    else if (m.loadout.length < 4) m.loadout.push(id);
-    render();
-  },
-  setSub(k) { S.builder.members[S.builder.sel].substitution = k; render(); },
-  randomTeam() { S.builder.members = randomTeam().members; S.builder.errors = []; render(); },
-  clearTeam() { S.builder.members = [null, null, null, null]; S.builder.sel = 0; render(); },
-  ready() {
-    const b = S.builder;
-    if (b.members.some((m) => !m)) { b.errors = ['Fill all 3 active slots and the support slot.']; render(); return; }
-    const errs = E.validateTeam({ members: b.members });
-    if (errs.length) { b.errors = errs; render(); return; }
-    S.specs[b.side] = { name: S.names[b.side], members: b.members };
-    if (S.mode === 'online') { onlineReady(); return; }
-    if (S.mode === 'hotseat' && b.side === 0) {
-      showPass(1, 'Build your team in secret.', () => { newBuilder(1); render(); });
-      return;
-    }
-    if (S.mode === 'cpu') S.specs[1] = S.cpuLevel === 'normal' ? randomTeam() : buildCpuTeam(S.specs[0]);
-    S.specs.forEach((sp, i) => { if (sp) sp.name = S.names[i]; });
-    startBattle();
-  },
-  passContinue() { const n = S.passNext; S.passNext = null; n?.(); },
-  selActor(uid) {
-    if (S.phase !== 'select' || S.pending) return;
-    if (S.battle.units[uid]?.side !== S.side) return;
-    S.actor = uid; render(); syncField();
-  },
-  chooseAction(i) {
-    const st = S.battle;
-    const u = st.units[S.actor];
-    const o = E.availableActions(st, u.uid)[Number(i)];
-    if (!o || o.disabled) return;
-    const j = o.jutsuId ? E.getJutsu(o.jutsuId) : null;
-    const action = { actor: u.uid, type: o.type, jutsuId: o.jutsuId };
-    if (o.overexert) action.overexert = true;
-    if (j && (j.target === 'enemy' || j.target === 'ally')) {
-      const revive = j.effects.some((e) => e.type === 'revive');
-      const candidates = revive ? st.teams[S.side].slots.map((id) => st.units[id]).filter((x) => x.ko)
-        : j.target === 'enemy' ? E.onField(st, 1 - S.side) : E.onField(st, S.side).filter((x) => !j.effects.some((e) => e.type === 'bodyguard') || x !== u);
-      if (candidates.length === 1) action.target = { slot: E.slotOf(st, candidates[0]) };
-      else { S.pending = action; render(); syncField(); return; }
-    }
-    commit(action);
-  },
-  target(slot) {
-    if (!S.pending) return;
-    const action = { ...S.pending, target: { slot: Number(slot) } };
-    S.pending = null;
-    commit(action);
-  },
-  cancelTarget() { S.pending = null; render(); syncField(); },
-  statusInfo(arg, el, e) {
-    e?.stopPropagation?.();
-    const [uid, k] = arg.split('|');
-    const u = vsNow().units[uid];
-    const s = u?.statuses?.[k];
-    if (!s) return;
-    let pop = document.getElementById('stPop');
-    if (!pop) { pop = document.createElement('div'); pop.id = 'stPop'; pop.className = 'st-pop'; document.body.appendChild(pop); }
-    pop.innerHTML = `<b>${esc(u.name)}: ${STATUS_NAME[k] || k}</b><div>${statusLeft(s)}${s.tsukuyomi ? ' (Infinite Tsukuyomi)' : ''}</div><div class="muted small">${STATUS_DESC[k] || ''}</div>`;
-    const r = el.getBoundingClientRect();
-    pop.style.display = 'block';
-    pop.style.left = `${Math.max(8, Math.min(window.innerWidth - pop.offsetWidth - 8, r.left))}px`;
-    pop.style.top = `${r.bottom + 6 + pop.offsetHeight > window.innerHeight ? r.top - pop.offsetHeight - 6 : r.bottom + 6}px`;
-    clearTimeout(pop._t); pop._t = setTimeout(() => { pop.style.display = 'none'; }, 4000);
-  },
-  chooseSupport() {
-    const st = S.battle;
-    const sk = E.supportSkillState(st, S.side);
-    if (sk.disabled) return;
-    const j = sk.jutsu;
-    const action = { actor: sk.uid, type: 'supportSkill', jutsuId: j.id };
-    if (j.target === 'enemy' || j.target === 'ally' || j.target === 'self') {
-      const revive = j.effects.some((e) => e.type === 'revive');
-      const candidates = revive ? st.teams[S.side].slots.map((id) => st.units[id]).filter((x) => x.ko)
-        : j.target === 'enemy' ? E.onField(st, 1 - S.side) : E.onField(st, S.side);
-      if (candidates.length === 1) action.target = { slot: E.slotOf(st, candidates[0]) };
-      else { S.pending = action; render(); syncField(); return; }
-    }
-    S.choices[S.side][sk.uid] = action; render(); syncField();
-  },
-  clearSupport() { const sk = E.supportSkillState(S.battle, S.side); delete S.choices[S.side][sk.uid]; render(); syncField(); },
-  confirm() { if (S.mode === 'online') { onlineConfirm(); return; } S.step += 1; nextStep(); },
-  advance(_, el, e) { if (e.target.closest('button')) return; advanceNow?.(); },
-  toggleSpeed() {
-    S.speed = S.speed === 1 ? 0.5 : S.speed === 0.5 ? 0.25 : 1;
-    try { localStorage.setItem('ss-speed', String(S.speed)); } catch {}
-    const b = document.querySelector('[data-act=toggleSpeed]');
-    if (b) b.textContent = `Speed ${speedLabel()}`;
-  },
-  skipPlayback() { S.skip = true; advanceNow?.(); },
-  ...ONLINE_ACTIONS,
-  rematch() { if (S.mode === 'online') { S.net.rematchSent = true; netSend({ t: 'rematch' }); render(); return; } startBattle(); },
-  newTeams() {
-    if (S.mode === 'online') { netSend({ t: 'newTeams' }); return; }
-    newBuilder(0); render();
-  },
-};
+// drag a card from hand to a stage
+let drag = null;
+document.addEventListener('pointerdown', e => { const h = e.target.closest('.hc'); if (h && !locked() && e.button === 0) drag = { u: +h.dataset.hand, x: e.clientX, y: e.clientY, el: h, ghost: null }; justDragged = false; });
+document.addEventListener('pointermove', e => {
+  if (!drag) return;
+  if (!drag.ghost) { if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 10) return; const g = document.createElement('div'); g.className = 'ghost'; g.innerHTML = drag.el.innerHTML; document.body.append(g); drag.ghost = g; drag.el.classList.add('drag'); }
+  drag.ghost.style.left = e.clientX + 'px'; drag.ghost.style.top = e.clientY + 'px';
+  const l = laneAt(e); document.querySelectorAll('.lane').forEach(x => x.classList.toggle('over', x === l));
+});
+const laneAt = e => { const t = document.elementFromPoint(e.clientX, e.clientY); return t && t.closest('.lane'); };
+function endDrag(e, drop) { if (!drag) return; const d = drag; drag = null; if (!d.ghost) return; d.ghost.remove(); justDragged = true; setTimeout(() => { justDragged = false; }, 50); const l = drop && laneAt(e); if (l) place(d.u, +l.dataset.lane); else render(); }
+document.addEventListener('pointerup', e => endDrag(e, true)); document.addEventListener('pointercancel', e => endDrag(e, false));
 
-bootOnline();
-render();
+(async () => {
+  app.innerHTML = '<div class="page"><p>Loading Konoha Clash. A sleeping server can take up to a minute to wake.</p></div>';
+  D = await (await fetch('/api/data')).json();
+  for (const c of [...D.cards, ...D.tokens]) card[c.id] = c; for (const s of D.stages) stage[s.id] = s;
+  myDecks = tidy(myDecks);
+  api('/api/me').then(async r => { acct.on = r.on; if (r.user) await signedIn(r.user, r.decks); }, () => { acct.on = true; toast('Saved bingo books can’t be reached right now. You can still play.'); }).then(() => { if (!playing && page !== 'edit' && $('#sheet').hidden && !(document.activeElement && document.activeElement.tagName === 'INPUT')) render(); });
+  sock = io({ auth: { pid } });
+  sock.on('home', () => { st = null; closeSheet(); render(); });
+  sock.on('state', s => { if (s.left != null) s.due = Date.now() + s.left; onState(s); });
+  sock.on('notice', t => { waiting = false; toast(t); if (st) render(); });
+  sock.on('disconnect', () => toast('Connection lost. Reconnecting.'));
+  render();
+})();

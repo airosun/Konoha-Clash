@@ -1,51 +1,49 @@
-# Shinobi Showdown
+# Konoha Clash
 
-A Naruto team battler: build a three-man cell plus a support, pick 4 jutsu each, and win by **Elimination** or by securing **100 Intel**, both in the same Standard mode.
+A 1v1 Naruto card battler. Hold two of three locations after six turns. Both players choose at once, then the cards flip.
 
-## Run it
+    npm install
+    npm start          # http://localhost:3000
+    npm test           # rule checks plus 4000 random matches
+    npm run balance    # CPU vs CPU with the starter bingo books
 
-```bash
-npm start          # http://localhost:3000  (no dependencies)
-npm test           # engine rules tests
-npm run sim 2000   # AI-vs-AI balance sim (win types, per-shinobi win rate)
-```
+The game that used to live in this repo, Shinobi Showdown, is on the `shinobi-showdown` branch.
 
-## Deploy (Render)
+| File | What it holds |
+| --- | --- |
+| `src/cards.js` | Every card, transformed form, extra card, location, starter bingo book and match setting. Change numbers here. |
+| `src/engine.js` | The rules. New Jutsu go in `REVEAL`, `compute`, `destroy`, `activate` or the end of `reveal`. |
+| `src/ai.js` | The CPU opponent. |
+| `src/accounts.js` | Sign-in and saved bingo books. |
+| `server.js` | Rooms, reconnects and match flow. |
+| `public/app.js` | Menus, battle screen, card pop-up and turn log. |
+| `public/fx.js` | Battle animations. Each Jutsu's symbol, colour and motion is one line in `FX`. |
 
-`render.yaml` defines a free Node web service (`npm install` / `npm start`, auto-deploys on push to `main`). In Render: **New → Blueprint** → pick this repo, or **New → Web Service** with those two commands.
+**Turn timer:** off by default. Set the `TURN_SECONDS` environment variable (for example `60`), or `turnSeconds` in `src/cards.js`, to turn it on.
 
-Modes: **Hot-Seat** (two players, one device, with pass-the-device screens) and **Vs CPU** (quick testing).
+## Rulings
 
-## Project layout
+- Whoever is winning flips first: more locations, then total Combat Power, then a coin flip.
+- Moves happen before any card flips. A moved card can go to a location where cards can't be played.
+- Kakuzu and Deidara destroy your weakest other card. Ties go to the most recent one.
+- Haku moves the last card you played at another location. Extra cards don't count.
+- Kakashi copies the last On Reveal Jutsu used by anyone except another Kakashi.
+- Shisui's Substitution means he wasn't destroyed, so Kakuzu and Deidara get nothing from it.
+- Kimimaro transforms the first time he's discarded. After that he can be discarded for good.
+- A Wood Wall takes up a slot but never counts as that player's own card.
+- If a mission is tied, higher total Combat Power wins it. A match has one mission at most.
+- Genjutsu only changes what the opponent sees. The server never sends them the real card or number. The CPU isn't fooled by it.
+- Hiashi also protects your Ongoing cards from locations.
 
-```
-public/
-  index.html, style.css, app.js   hot-seat UI + Shinobi Dex (vanilla JS modules)
-  fonts/                          self-hosted Potta One + M PLUS Rounded 1c (SIL OFL)
-  sprites/                        uploaded art; battle/ + manifest.json built by scripts/build_sprites.py
-  data/shinobi.js                 roster: stats, natures, traits, transformations, auras, costs
-  data/jutsu.js                   jutsu catalogue
-  engine/natures.js               nature chart, kekkei genkai, affinity
-  engine/battle.js                battle engine: turn resolution, damage, Intel, win checks (BALANCE constants at top)
-  engine/ai.js                    heuristic CPU
-  engine/teams.js                 random team builder
-scripts/sim.js                    balance simulator (SIM_BALANCE='{"intelGather":12}' to try tweaks)
-scripts/build_sprites.py          art -> battle sprites + portraits
-tests/engine.test.js              rules tests
-server.js                         static server (Render-ready: `npm start`)
-docs/DESIGN.md                    full rules reference
-```
+## Art
 
-The engine has no DOM code, so the same files will run on a Socket.IO server when online play is added.
+Drop files in `public/img` (png, webp, jpg or svg) named after the card, for example `hanabi.png` or `shadow-clone.png`. Capitals, spaces and dashes don't matter, and an uploaded png or jpg replaces the picture that ships with the game. Keep them near 420 pixels wide.
 
-## Roster data
+## Accounts
 
-`public/data/shinobi.js` and `jutsu.js` are generated: kits are reviewed in the kit sheet, copied into
-`drafts/konoha.py`, `drafts/batch2.py` (one file per batch), and `python3 drafts/gen_data.py` writes the data files, applying the
-balance-pass overrides kept at the top of that script.
+Players can make an account to keep their bingo books on any device. This needs a Postgres database (the Neon project is called Konoha-Clash).
 
-1. Draft the batch (stats, natures, trait, transformation, support passive stages, jutsu).
-2. New trait behaviour goes in `TRAITS` / `traitOf(...)` in `engine/battle.js`; new support passive types in `auraVal(...)` call sites.
-3. Run `npm test` and `npm run sim` — the sim prints each shinobi's win rate against what its cost predicts.
+1. In Neon, open the Konoha-Clash project, choose Connect, and copy the connection string.
+2. In Render, open the service, choose Environment, and add it as `DATABASE_URL`.
 
-3. After each batch, re-run `node scripts/sim.js 30000` and tune Intel (gather / KO amounts) so Intel wins stay near 20%.
+Tables are created automatically. Without `DATABASE_URL`, sign-in is hidden and bingo books stay in the browser.

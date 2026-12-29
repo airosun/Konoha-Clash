@@ -1,264 +1,116 @@
-// Shinobi Showdown server: static files + online rooms over WebSocket (/ws).
-// The battle engine is deterministic from (specs, seed), so the server only relays:
-// it picks the seed, collects both sides' orders each turn, and sends the same
-// orders to both players, who each resolve the turn locally.
-import http from 'node:http';
-import { readFile, readdir } from 'node:fs/promises';
-import { extname, join, normalize } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { randomBytes } from 'node:crypto';
-import { WebSocketServer } from 'ws';
-import { validateTeam } from './public/engine/battle.js';
+// Konoha Clash server: serves the client and runs every match on the shared engine.
+'use strict';
+const path = require('path'), http = require('http'), express = require('express');
+const { Server } = require('socket.io');
+const E = require('./src/engine'), AI = require('./src/ai'), D = require('./src/cards');
 
-const root = join(fileURLToPath(new URL('.', import.meta.url)), 'public');
-const PORT = process.env.PORT || 3000;
-const TYPES = {
-  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2',
-  '.ico': 'image/x-icon', '.gif': 'image/gif', '.jpeg': 'image/jpeg',
-};
+const app = express(), server = http.createServer(app), io = new Server(server);
+app.set('trust proxy', 1);   // Render sits in front of the app
+app.disable('x-powered-by');
+app.use(express.static(path.join(__dirname, 'public'), { setHeaders: r => r.setHeader('Cache-Control', 'no-cache') }));
+app.get('/api/data', (_, res) => res.json({ rules: D.RULES, ranks: D.RANKS, cards: D.CARDS, tokens: [...D.FORMS, ...D.TOKENS], stages: D.STAGES, decks: D.DECKS, art: D.art() }));
+require('./src/accounts').mountAccounts(app);
+app.get('/healthz', (_, res) => res.send('ok'));
 
-const server = http.createServer(async (req, res) => {
-  try {
-    let path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-    if (path === '/healthz') { res.writeHead(200).end('ok'); return; }
-    // list the images in public/img so the client can swap in custom animation sprites
-    if (path === '/img/index.json') {
-      const files = (await readdir(join(root, 'img'), { withFileTypes: true })).filter((d) => d.isFile()).map((d) => d.name);
-      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' }).end(JSON.stringify(files));
-      return;
-    }
-    if (path.endsWith('/')) path += 'index.html';
-    const file = normalize(join(root, path));
-    if (!file.startsWith(root)) { res.writeHead(403).end(); return; }
-    const data = await readFile(file);
-    res.writeHead(200, { 'Content-Type': TYPES[extname(file)] || 'application/octet-stream' });
-    res.end(data);
-  } catch {
-    res.writeHead(404, { 'Content-Type': 'text/plain' }).end('Not found');
-  }
-});
+// Turn timer: off by default. Set TURN_SECONDS (or RULES.turnSeconds) to switch it on everywhere.
+const TURN_SECONDS = Number(process.env.TURN_SECONDS) || D.RULES.turnSeconds;
+const GRACE = 5 * 60e3;   // how long a dropped player's seat is held
+const rooms = new Map(); let matchNo = 0;
+const newCode = () => { let c; do c = Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[(Math.random() * 24) | 0]).join(''); while (rooms.has(c)); return c; };
+const sockOf = m => m && m.sid && io.sockets.sockets.get(m.sid);
 
-// ---------------------------------------------------------------- rooms
-const rooms = new Map(); // code -> room
-const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const ROOM_TTL = 30 * 60 * 1000; // a room with nobody connected is dropped after 30 min
-
-function newCode() {
-  for (;;) {
-    let c = '';
-    for (let i = 0; i < 4; i++) c += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)];
-    if (!rooms.has(c)) return c;
-  }
-}
-const token = () => randomBytes(12).toString('hex');
-const send = (ws, msg) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg)); };
-const cleanName = (n, side) => String(n || '').replace(/[<>]/g, '').trim().slice(0, 20) || `Player ${side + 1}`;
-
-function newRoom() {
-  return {
-    code: newCode(),
-    players: [null, null], // { token, name, ws }
-    specs: [null, null],
-    battle: null,          // { seed, history: [[a0, a1], ...], orders: [null, null], wantPreview: [false, false] }
-    rematch: [false, false],
-    idleSince: Date.now(),
-  };
-}
-const names = (r) => r.players.map((p, i) => (p ? p.name : `Player ${i + 1}`));
-const both = (r, msg) => r.players.forEach((p) => send(p?.ws, msg));
-const other = (r, side) => r.players[1 - side];
-
-function roomState(r, side) {
-  return {
-    t: 'room', code: r.code, side, token: r.players[side].token, names: names(r),
-    connected: r.players.map((p) => !!p?.ws), ready: r.specs.map(Boolean),
-  };
-}
-function peerUpdate(r) { r.players.forEach((p, i) => p && send(p.ws, { t: 'peer', names: names(r), connected: r.players.map((q) => !!q?.ws), ready: r.specs.map(Boolean) })); }
-
-function startBattle(r) {
-  r.battle = { seed: Math.floor(Math.random() * 0x7fffffff), history: [], orders: [null, null], wantPreview: [false, false] };
-  r.rematch = [false, false];
-  r.specs.forEach((s, i) => { s.name = names(r)[i]; });
-  both(r, { t: 'start', specs: r.specs, seed: r.battle.seed, names: names(r) });
-}
-
-function sendPreview(r, side) {
-  const b = r.battle;
-  const theirs = b.orders[1 - side];
-  if (!b.wantPreview[side] || !theirs || !theirs.length) return;
-  b.wantPreview[side] = false;
-  send(r.players[side]?.ws, { t: 'preview', turn: b.history.length, action: theirs[Math.floor(Math.random() * theirs.length)] });
-}
-
-function onMessage(ws, msg) {
-  const r = ws.room;
-  const side = ws.side;
-  switch (msg.t) {
-    case 'create': {
-      leave(ws);
-      const room = newRoom();
-      rooms.set(room.code, room);
-      room.players[0] = { token: token(), name: cleanName(msg.name, 0), ws };
-      ws.room = room; ws.side = 0;
-      send(ws, roomState(room, 0));
-      return;
-    }
-    case 'join': {
-      const room = rooms.get(String(msg.code || '').toUpperCase().trim());
-      if (!room) { send(ws, { t: 'error', msg: 'No room with that code.' }); return; }
-      const free = room.players.findIndex((p) => !p);
-      if (free < 0) { send(ws, { t: 'error', msg: 'That room is full.' }); return; }
-      leave(ws);
-      room.players[free] = { token: token(), name: cleanName(msg.name, free), ws };
-      ws.room = room; ws.side = free;
-      send(ws, roomState(room, free));
-      peerUpdate(room);
-      return;
-    }
-    case 'rejoin': {
-      const room = rooms.get(String(msg.code || '').toUpperCase());
-      const s = room ? room.players.findIndex((p) => p && p.token === msg.token) : -1;
-      if (s < 0) { send(ws, { t: 'gone' }); return; }
-      leave(ws);
-      const p = room.players[s];
-      if (p.ws && p.ws !== ws) { p.ws.room = null; p.ws.close(); }
-      p.ws = ws; ws.room = room; ws.side = s;
-      send(ws, roomState(room, s));
-      if (room.battle) {
-        const b = room.battle;
-        send(ws, { t: 'sync', specs: room.specs, seed: b.seed, names: names(room), history: b.history, submitted: !!b.orders[s] });
-        if (b.wantPreview[s]) sendPreview(room, s);
-      }
-      peerUpdate(room);
-      return;
-    }
-    default: break;
-  }
-  if (!r) return;
-  const b = r.battle;
-  switch (msg.t) {
-    case 'name': {
-      r.players[side].name = cleanName(msg.name, side);
-      peerUpdate(r);
-      return;
-    }
-    case 'team': {
-      if (b || !msg.spec || !Array.isArray(msg.spec.members)) return;
-      let errs;
-      try { errs = validateTeam(msg.spec); } catch { errs = ['Invalid team.']; }
-      if (errs.length) { send(ws, { t: 'error', msg: errs[0] }); return; }
-      const members = msg.spec.members.map((m) => ({ id: m.id, loadout: [...(m.loadout || [])], substitution: m.substitution }));
-      if (msg.name) r.players[side].name = cleanName(msg.name, side);
-      r.specs[side] = { name: names(r)[side], members };
-      peerUpdate(r);
-      if (r.specs[0] && r.specs[1] && r.players[0] && r.players[1]) startBattle(r);
-      return;
-    }
-    case 'unready': {
-      if (b) return;
-      r.specs[side] = null;
-      peerUpdate(r);
-      return;
-    }
-    case 'orders': {
-      if (!b || msg.turn !== b.history.length || b.orders[side] || !Array.isArray(msg.actions)) return;
-      b.orders[side] = msg.actions;
-      send(other(r, side)?.ws, { t: 'opponentReady' });
-      sendPreview(r, 1 - side);
-      if (b.orders[0] && b.orders[1]) {
-        const pair = [b.orders[0], b.orders[1]];
-        b.history.push(pair);
-        b.orders = [null, null];
-        b.wantPreview = [false, false];
-        both(r, { t: 'resolve', turn: b.history.length - 1, actions: pair });
-      }
-      return;
-    }
-    case 'wantPreview': {
-      if (!b || msg.turn !== b.history.length) return;
-      b.wantPreview[side] = true;
-      sendPreview(r, side);
-      return;
-    }
-    case 'over': {
-      // a client reports the battle ended; the room waits for rematch / new teams
-      if (b) b.over = true;
-      return;
-    }
-    case 'rematch': {
-      if (!b || !b.over) return;
-      r.rematch[side] = true;
-      send(other(r, side)?.ws, { t: 'rematchAsk' });
-      if (r.rematch[0] && r.rematch[1]) startBattle(r);
-      return;
-    }
-    case 'newTeams': {
-      if (b && !b.over) return;
-      r.battle = null;
-      r.specs = [null, null];
-      r.rematch = [false, false];
-      both(r, { t: 'rebuild', names: names(r) });
-      peerUpdate(r);
-      return;
-    }
-    case 'chat': {
-      const text = String(msg.text || '').slice(0, 200).trim();
-      if (text) both(r, { t: 'chat', side, text });
-      return;
-    }
-    case 'leave': {
-      leave(ws, true);
-      return;
-    }
-    default:
-  }
-}
-
-function leave(ws, forfeit = false) {
-  const r = ws.room;
-  if (!r) return;
-  const p = r.players[ws.side];
-  ws.room = null;
-  if (p && p.ws === ws) {
-    if (forfeit) {
-      r.players[ws.side] = null;
-      r.specs = [null, null];
-      r.battle = null;
-      const o = r.players[1 - ws.side];
-      if (o) send(o.ws, { t: 'left', names: names(r) });
-      if (!r.players[0] && !r.players[1]) rooms.delete(r.code);
-    } else {
-      p.ws = null;
-      send(other(r, ws.side)?.ws, { t: 'peer', names: names(r), connected: r.players.map((q) => !!q?.ws), ready: r.specs.map(Boolean) });
-    }
-  }
-  if (r.players.every((q) => !q || !q.ws)) r.idleSince = Date.now();
-}
-
-const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 64 * 1024 });
-wss.on('connection', (ws) => {
-  ws.alive = true;
-  ws.on('pong', () => { ws.alive = true; });
-  ws.on('message', (data) => {
-    let msg;
-    try { msg = JSON.parse(data); } catch { return; }
-    if (msg && typeof msg.t === 'string') {
-      try { onMessage(ws, msg); } catch (e) { console.error('ws message error', e); }
-    }
+function send(r) {
+  r.seats.forEach((m, i) => {
+    const sock = sockOf(m); if (!sock) return;
+    const f = r.seats[1 - i];
+    const msg = { code: r.code, cpu: r.cpu, phase: r.phase, me: m.name, foe: f ? { name: f.name, ready: !!f.deck, away: !!f.away } : null, ready: !!m.deck };
+    if (r.g) Object.assign(msg, { match: r.match, view: E.snapshot(r.g, i), steps: r.steps.map(s => ({ text: s.text[i], hot: s.hot, kind: s.kind, fx: s.fx, mine: s.who === i || (s.fx && s.fx.o === i), n: s.n, view: s.view[i] })), stepTurn: r.stepTurn,
+      log: r.log.map(l => l.rows ? { t: l.t, rows: l.rows[i] } : { t: l.t, w: l.w < 0 ? '' : l.w === i ? 'me' : 'foe', text: Array.isArray(l.text) ? l.text[i] : l.text }),
+      sent: !!r.plays[i], foeSent: !!r.plays[1 - i], over: r.g.over, result: r.g.over ? (r.g.winner < 0 ? 'draw' : r.g.winner === i ? 'win' : 'lose') : null,
+      conceded: r.g.conceded === null ? null : r.g.conceded === i ? 'me' : 'foe', again: !!m.again, foeAgain: !!(f && f.again), left: r.deadline ? Math.max(0, r.deadline - Date.now()) : null });
+    sock.emit('state', msg);
   });
-  ws.on('close', () => leave(ws));
+}
+function arm(r) {
+  clearTimeout(r.timer); r.deadline = null;
+  if (!TURN_SECONDS || r.g.over) return;
+  const ms = TURN_SECONDS * 1000 + r.steps.length * 1200;   // the reveal animation doesn't eat into the turn
+  r.deadline = Date.now() + ms;
+  r.timer = setTimeout(() => { r.plays = r.plays.map(p => p || []); run(r); }, ms + 1500);
+}
+function begin(r) {
+  r.g = E.newGame(r.seats.map(s => s.deck), r.seats.map(s => s.name), (Math.random() * 2 ** 31) | 0);
+  r.log = []; note(r, r.g.opening); delete r.g.opening;
+  r.match = ++matchNo; r.plays = [null, null]; r.steps = []; r.stepTurn = 0; r.phase = 'battle'; r.seats.forEach(s => { s.again = false; });
+  arm(r); send(r);
+}
+// the match log lives on the server, so a reload keeps it
+function note(r, steps, tally) {
+  let done = !tally;
+  const total = () => { r.log.push({ t: tally.turn, rows: tally.rows }); done = true; };
+  for (const s of steps) { if (!done && s.turn > tally.turn) total(); s.n = r.log.push({ t: s.turn, w: s.who, text: s.text }) - 1; }
+  if (!done) total();
+}
+function run(r) {
+  if (!r.plays[0] || !r.plays[1]) return send(r);
+  r.stepTurn = r.g.turn; r.steps = E.playTurn(r.g, r.plays); note(r, r.steps, r.g.tally); r.plays = [null, null];
+  if (r.g.over) r.log.push({ t: r.g.turn, w: r.g.winner, text: r.g.winner < 0 ? 'The match is a draw.' : `${r.g.p[r.g.winner].name} wins the match!` });
+  arm(r); send(r);
+}
+const cpuDeck = id => (D.DECKS.find(d => d.id === id) || D.DECKS[(Math.random() * D.DECKS.length) | 0]).cards;
+function drop(r, m) {   // a player leaves for good
+  clearTimeout(m.hold); r.seats = r.seats.filter(x => x !== m);
+  if (!r.seats.length || r.cpu) { clearTimeout(r.timer); rooms.delete(r.code); return; }
+  clearTimeout(r.timer); r.g = null; r.phase = 'lobby'; r.deadline = null;
+  const o = r.seats[0]; o.deck = null; o.again = false;
+  const s = sockOf(o); if (s) s.emit('notice', `${m.name} left the room.`);
+  send(r);
+}
+
+io.on('connection', sock => {
+  const pid = String((sock.handshake.auth && sock.handshake.auth.pid) || sock.id).slice(0, 64);
+  let r = null, m = null;
+  for (const x of rooms.values()) { const s = x.seats.find(q => q.pid === pid); if (s) { r = x; m = s; } }
+  if (m) { clearTimeout(m.hold); m.sid = sock.id; m.away = false; send(r); } else sock.emit('home');
+
+  const valid = () => m && m.sid === sock.id && rooms.get(r.code) === r;
+  const seat = () => r.seats.indexOf(m);
+  const name = n => String(n || '').replace(/\s+/g, ' ').trim().slice(0, 14);
+  const leave = () => { if (valid()) drop(r, m); r = m = null; };
+  const on = (ev, f) => sock.on(ev, a => { try { f(a && typeof a === 'object' ? a : {}); } catch (e) { console.error(ev, e); sock.emit('notice', 'Something went wrong with that action.'); } });
+
+  on('create', a => { leave(); m = { pid, sid: sock.id, name: name(a.name) || 'Player 1' }; r = { code: newCode(), cpu: false, phase: 'lobby', seats: [m], g: null }; rooms.set(r.code, r); send(r); });
+  on('join', a => {
+    const t = rooms.get(String(a.code || '').toUpperCase().trim());
+    if (!t || t.cpu) return sock.emit('notice', 'No room has that code. Check it with your friend.');
+    if (t === r) return send(r);
+    if (t.seats.length > 1) return sock.emit('notice', 'That room already has two players.');
+    leave(); r = t; m = { pid, sid: sock.id, name: name(a.name) || 'Player 2' }; r.seats.push(m); send(r);
+  });
+  on('cpu', a => {
+    if (!D.validDeck(a.deck)) return sock.emit('notice', 'Pick a full bingo book of 12 cards first.');
+    leave(); m = { pid, sid: sock.id, name: name(a.name) || 'Player', deck: a.deck };
+    r = { code: newCode(), cpu: true, foeDeck: a.foe, phase: 'battle', seats: [m, { name: 'CPU', cpu: true, deck: cpuDeck(a.foe) }], g: null }; rooms.set(r.code, r); begin(r);
+  });
+  on('deck', a => {
+    if (!valid() || r.phase !== 'lobby') return;
+    if (a.deck === null) m.deck = null; else if (D.validDeck(a.deck)) m.deck = a.deck; else return sock.emit('notice', 'Pick a full bingo book of 12 cards first.');
+    if (r.seats.length === 2 && r.seats.every(s => s.deck)) begin(r); else send(r);
+  });
+  on('end', a => {
+    if (!valid() || !r.g || r.g.over || a.match !== r.match || a.turn !== r.g.turn) return;
+    const i = seat(); if (r.plays[i]) return;
+    const err = E.check(r.g, i, a.plays); if (err) { sock.emit('notice', err); return send(r); }
+    r.plays[i] = a.plays.map(p => ({ uid: p.uid, s: p.s, mv: p.mv ? 1 : 0, act: p.act ? 1 : 0 }));
+    if (r.cpu) r.plays[1] = AI.choose(r.g, 1);
+    run(r);
+  });
+  on('concede', () => { if (!valid() || !r.g || r.g.over) return; E.concede(r.g, seat()); r.log.push({ t: r.g.turn, w: seat(), text: `${m.name} concedes.` }); r.steps = []; clearTimeout(r.timer); r.deadline = null; send(r); });
+  on('again', () => { if (!valid() || !r.g || !r.g.over) return; m.again = true; if (r.cpu) { r.seats[1].deck = cpuDeck(r.foeDeck); return begin(r); } if (r.seats.every(s => s.again)) begin(r); else send(r); });
+  on('redeck', () => { if (!valid() || !r.g || !r.g.over || r.cpu) return; r.phase = 'lobby'; r.g = null; r.seats.forEach(s => { s.deck = null; s.again = false; }); send(r); });
+  on('leave', () => { leave(); sock.emit('home'); });
+  sock.on('disconnect', () => { if (!valid()) return; const R = r, M = m; M.away = true; M.sid = null; M.hold = setTimeout(() => drop(R, M), GRACE); send(R); });
 });
 
-// keep connections alive through proxies, drop dead sockets and abandoned rooms
-setInterval(() => {
-  for (const ws of wss.clients) {
-    if (!ws.alive) { ws.terminate(); continue; }
-    ws.alive = false; ws.ping();
-  }
-  const now = Date.now();
-  for (const [code, r] of rooms) if (r.players.every((p) => !p || !p.ws) && now - r.idleSince > ROOM_TTL) rooms.delete(code);
-}, 25000).unref();
-
-server.listen(PORT, '0.0.0.0', () => console.log(`Shinobi Showdown listening on 0.0.0.0:${PORT}`));
+const PORT = process.env.PORT || 3000;
+server.listen(PORT, () => console.log(`Konoha Clash on ${PORT}`));
