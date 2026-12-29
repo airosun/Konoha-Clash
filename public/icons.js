@@ -3,6 +3,7 @@ const I = (d, extra = '') => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="
 const L = 'fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"';
 const ICON = {
   pin: I('<path d="M12 21q-7-7-7-12a7 7 0 0 1 14 0q0 5-7 12z"/><circle cx="12" cy="9" r="2.4"/>', L),
+  star: I('<path d="M12 2.5l2.9 6.3 6.9.7-5.2 4.600 1.500 6.800L12 17.400l-6.100 3.500 1.500-6.800L2.200 9.500l6.900-.7z" fill="currentColor"/>'),
   back: I('<path d="M15 5l-7 7 7 7"/>', L), close: I('<path d="M6 6l12 12M18 6L6 18"/>', L),
   help: I('<path d="M9 9a3 3 0 1 1 4.4 2.7c-1 .5-1.4 1-1.4 2.3M12 18v.1"/>', L), log: I('<path d="M5 6h14M5 12h14M5 18h9"/>', L),
   flag: I('<path d="M6 21V4h11l-2 4 2 4H6"/>', L), cards: I('<rect x="4" y="6" width="10" height="14" rx="2"/><path d="M9 3h9a2 2 0 0 1 2 2v11"/>', L),

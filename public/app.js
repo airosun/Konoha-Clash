@@ -35,7 +35,7 @@ const head = t => `<div class="sheetTop"><h2>${t}</h2><button class="iconBtn" da
 // The card lifts to the middle of the screen, spins, and lands on its back, where the ability is written.
 function cardPop(id, o = {}, actions = '', from = null) {
   const d = card[id], e = $('#sheet'), p = o.p ?? d.power, kw = { reveal: 'On Reveal', ongoing: 'Ongoing', destroyed: 'When Destroyed', discarded: 'When Discarded', activate: id === 'itachi' ? 'Genjutsu and Activate' : 'Activate', end: 'End of Turn', transform: 'Transform', genjutsu: 'Genjutsu', move: 'Move' }[d.kw];
-  const notes = [o.mask && `Your opponent sees this as ${esc(card[o.mask].name)}.`, o.muted && 'Its Jutsu has been switched off.', o.fog && 'Genjutsu here: this Combat Power may be false.', p !== d.power && `Printed Combat Power is ${d.power}.`].filter(Boolean);
+  const notes = [o.mask && `${st && st.spec ? 'The opponent sees' : 'Your opponent sees'} this as ${esc(card[o.mask].name)}.`, o.muted && 'Its Jutsu has been switched off.', o.fog && 'Genjutsu here: this Combat Power may be false.', p !== d.power && `Printed Combat Power is ${d.power}.`].filter(Boolean);
   const facts = [d.token ? 'Summon' : null, d.cost !== null ? `Cost ${o.cost ?? d.cost}` : null, `Combat Power ${p}`, rankOf(p).name].filter(Boolean);
   e.innerHTML = `<div role="dialog" aria-modal="true" aria-label="${esc(d.name)}"><button class="flipper" data-act="turn" aria-label="Flip the card"><span class="face front">${cardHTML(id, { full: 1, p, muted: o.muted, cost: o.cost ?? d.cost })}</span>
     <span class="face rear" style="--c:${d.color || NATURE[d.nature] || NONE}"><span class="rearTop"><b>${esc(d.name)}</b>${facts.map(f => `<i>${f}</i>`).join('')}</span>${d.jutsu ? `<span class="jn">${esc(d.jutsu)}</span>` : ''}${kw ? `<span class="kw">${kw}</span>` : ''}<span class="txt">${esc(textOf(id).replace(/^(On Reveal|Ongoing|When Destroyed|When Discarded|End of Turn|Transform|Activate|Move|Genjutsu): /, '').replace(/^./, c => c.toUpperCase()))}</span>${notes.map(n => `<span class="note">${n}</span>`).join('')}<span class="traits">${d.nature ? `<i>${symbol(d.nature)}${d.nature}</i>` : ''}${d.team ? `<i>${badge(d.team) || ICON.team}${esc(d.team)}</i>` : ''}</span><img src="img/${D.art[id]}" alt=""></span></button>
@@ -110,12 +110,28 @@ function deckTile(d, tools) {
 }
 const deckPicker = () => `<div class="decks">${allDecks().filter(full).map(d => deckTile(d)).join('')}</div>`;
 function cpuPage() { return `<div class="page">${topBar('Play the CPU')}<h2 class="sec">Your Bingo Book</h2>${deckPicker()}<h2 class="sec"><label for="foeDeck">CPU’s Bingo Book</label></h2><select id="foeDeck"><option value="">Random</option>${D.decks.map(d => `<option value="${d.id}" ${foeDeck === d.id ? 'selected' : ''}>${d.name} (${d.style})</option>`).join('')}</select><div class="stick"><button class="btn go" data-act="cpu">Start Match</button></div></div>`; }
-function roomPage() { return `<div class="page">${topBar('Play a Friend')}<div class="split"><div><h2 class="sec">Host</h2><button class="btn go" data-act="create">Create a Room</button></div><form id="joinForm"><h2 class="sec"><label for="code">Join With a Code</label></h2><div class="joinRow"><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="ABCD"><button class="btn">Join</button></div></form></div></div>`; }
+function roomPage() { return `<div class="page">${topBar('Play a Friend')}<div class="split"><div><h2 class="sec">Host</h2><button class="btn go" data-act="create">Create a Room</button></div><form id="joinForm"><h2 class="sec"><label for="code">Join With a Code</label></h2><div class="joinRow"><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="ABCD"><button class="btn">Join</button></div></form></div><p class="hint">A room holds up to 8 people. The first two in line play, and everyone else watches.</p></div>`; }
+// The room: the line, the stands, and the two people up next. Everyone sees it between matches; anyone not playing sees it while the players pick.
 function lobby() {
+  const picking = st.phase === 'select';
+  if (picking && !st.spec) return pickPage();
+  const up = st.members.filter(m => picking ? m.seat >= 0 : m.next).sort((a, b) => a.seat - b.seat), line = st.members.filter(m => !up.includes(m) && !m.stand), stands = st.members.filter(m => m.stand && !up.includes(m)), host = st.members.find(m => m.host);
+  const tags = m => `${m.me ? '<i>You</i>' : ''}${m.host ? `<i class="hostTag">${ICON.star}Host</i>` : ''}${m.away ? '<i class="awayTag">Away</i>' : ''}`;
+  const corner = (m, c) => `<div class="corner ${c} ${m ? '' : 'none'}"><b>${m ? esc(m.name) : 'Open Spot'}</b><span>${m ? tags(m) : ''}${picking && m ? `<i>${m.ready ? 'Ready' : 'Picking'}</i>` : ''}</span></div>`;
+  const rows = (l, num) => `<ol class="people">${l.map((m, k) => `<li>${num ? `<em>${k + 1}</em>` : ''}<b>${esc(m.name)}</b>${tags(m)}</li>`).join('')}</ol>`;
+  const say = picking ? 'They’re picking their Bingo Books. The match opens here when both are ready.' : up.length < 2 ? 'Send the code to your friends. The match can start once two people are in line.' : st.host ? 'Start the match whenever everyone’s ready.' : `Waiting for ${esc(host.name)} to start the match.`;
+  return `<div class="page"><div class="top"><h1>Room</h1><button class="iconBtn" data-act="help" aria-label="How to play">${ICON.help}</button></div><div class="codeBox"><b>${st.code}</b><button class="btn" data-act="copyCode">Copy Code</button></div>
+  <h2 class="sec">${picking ? 'Now Playing' : 'Next Match'}</h2><div class="versus">${corner(up[0], 'one')}<span>vs</span>${corner(up[1], 'two')}</div><p class="say">${say}</p>
+  <h2 class="sec">In Line</h2>${line.length ? rows(line, 1) : '<p class="hint">Nobody else is waiting. The loser of each match goes to the back of the line.</p>'}
+  <h2 class="sec">Spectator Stands</h2>${stands.length ? rows(stands) : '<p class="hint">The stands are empty. People here watch every match and aren’t put in line.</p>'}
+  <button class="btn standBtn" data-act="stand">${st.stand ? 'Join the Line' : 'Sit in the Stands'}</button>
+  <div class="stick"><button class="btn" data-act="leave">Leave Room</button>${st.host && !picking ? `<button class="btn go" data-act="begin" ${up.length < 2 ? 'disabled' : ''}>Begin Match</button>` : ''}</div></div>`;
+}
+function pickPage() {
   const f = st.foe;
-  return `<div class="page"><div class="top"><h1>Room</h1><button class="btn" data-act="leave">Leave</button></div><div class="codeBox"><b>${st.code}</b><button class="btn" data-act="copyCode">Copy Code</button></div>
-  <p>${!f ? 'Send that code to your friend. You can pick a Bingo Book while you wait.' : f.away ? `${esc(f.name)} lost connection. Their seat is held for 5 minutes.` : `${esc(f.name)} ${f.ready ? 'is ready.' : 'is choosing a Bingo Book.'}`}</p>
-  <h2 class="sec">Your Bingo Book</h2>${deckPicker()}<div class="stick"><button class="btn ${st.ready ? '' : 'go'}" data-act="ready">${st.ready ? 'Change Bingo Book' : 'Ready'}</button></div></div>`;
+  return `<div class="page"><div class="top"><h1>Pick a Bingo Book</h1></div>
+  <p class="say">${f.away ? `${esc(f.name)} lost connection. Their seat is held for 5 minutes.` : `You’re facing <b>${esc(f.name)}</b>, who ${f.ready ? 'is ready.' : 'is still picking.'}`}${st.watching ? ` ${st.watching} watching.` : ''}</p>
+  ${deckPicker()}<div class="stick"><button class="btn" data-act="toLobby">Back to Lobby</button><button class="btn ${st.ready ? '' : 'go'}" data-act="ready">${st.ready ? 'Change' : 'Ready'}</button></div></div>`;
 }
 const tabs = () => `<div class="tabs" role="tablist">${[['decks', 'Bingo Books'], ['cards', 'Cards']].map(([k, n]) => `<button role="tab" id="tab-${k}" aria-selected="${tab === k}" aria-controls="panel" data-tab="${k}">${n}</button>`).join('')}</div>`;
 function decksPage() {
@@ -155,7 +171,7 @@ function editPage() {
 const view = () => playing ? playing.view : st.view;
 const costIn = (v, u) => v.hand.find(c => c.u === u).cost, plays = () => staged.filter(p => !p.mv && !p.act);
 const energyLeft = v => v.energy - plays().reduce((a, p) => a + costIn(v, p.uid), 0);
-const locked = () => !!playing || st.sent || waiting || st.over;
+const locked = () => st.spec || !!playing || st.sent || waiting || st.over;
 const planned = u => staged.find(p => p.uid === u);
 // my cards at location s as they'll be once my plan happens: moves first, then new cards. Might Guy keeps his old slot and books a new one, and so does Mu, who leaves a clone there.
 function plan(v, s) {
@@ -182,20 +198,21 @@ function battle() {
       <div class="slots my">${[0, 1, 2, 3].map(i => slot(mine[i], 1)).join('')}</div></div>`;
   }).join('');
   const hand = v.hand.filter(c => lock || !staged.some(p => p.uid === c.u));
-  const info = P ? esc(P.text) : st.sent || waiting ? `Waiting for ${esc(st.foe.name)}.` : st.foe.away ? `${esc(st.foe.name)} lost connection. Their seat is held for 5 minutes.` : st.foeSent ? `${esc(st.foe.name)} is ready.` : v.charge ? `Your next On Reveal card gets +${v.charge} Combat Power.` : v.first ? 'Your cards flip first this turn.' : `${esc(st.foe.name)}’s cards flip first this turn.`;
+  const who = n => esc(n ? st.foe.name : st.me), info = P ? esc(P.text) : st.spec ? (st.over ? `Watching from ${who(0)}’s side.` : `Watching from ${who(0)}’s side. ${st.sent && !st.foeSent ? `Waiting for ${who(1)}.` : st.foeSent && !st.sent ? `Waiting for ${who(0)}.` : 'Both players are choosing.'}`) : st.sent || waiting ? `Waiting for ${esc(st.foe.name)}.` : st.foe.away ? `${esc(st.foe.name)} lost connection. Their seat is held for 5 minutes.` : st.foeSent ? `${esc(st.foe.name)} is ready.` : v.charge ? `Your next On Reveal card gets +${v.charge} Combat Power.` : v.first ? 'Your cards flip first this turn.' : `${esc(st.foe.name)}’s cards flip first this turn.`;
   const lines = logLines(), last = lines.filter(l => l.text).pop();
   const nPlay = plays().length, nMove = staged.length - nPlay, parts = [nPlay && `${nPlay} Card${nPlay > 1 ? 's' : ''}`, nMove && `${nMove} Move${nMove > 1 ? 's' : ''}`].filter(Boolean);
-  return `<div class="table"><div class="battle"><div class="bar"><div class="who"><b>${esc(st.foe.name)}</b><small>Hand ${v.foe.hand}, Deck ${v.foe.deck}</small></div><span class="turn ${v.turn === v.last ? 'final' : ''}">${v.turn === v.last ? 'Final Turn' : `Turn ${v.turn} of ${v.last}`}</span><button class="iconBtn" data-act="help" aria-label="How to play">${ICON.help}</button><button class="iconBtn" data-act="flag" aria-label="Concede">${ICON.flag}</button></div>
+  return `<div class="table"><div class="battle"><div class="bar"><div class="who"><b>${esc(st.foe.name)}</b><small>Hand ${v.foe.hand}, Deck ${v.foe.deck}${st.watching ? `, ${st.watching} Watching` : ''}</small></div><span class="turn ${v.turn === v.last ? 'final' : ''}">${v.turn === v.last ? 'Final Turn' : `Turn ${v.turn} of ${v.last}`}</span><button class="iconBtn" data-act="help" aria-label="How to play">${ICON.help}</button>${st.spec ? `<button class="iconBtn" data-act="quit" aria-label="Leave the room">${ICON.close}</button>` : `<button class="iconBtn" data-act="flag" aria-label="Concede">${ICON.flag}</button>`}</div>
   <div class="lanes">${lanes}</div><div class="info" aria-live="polite">${info}</div>
   <div class="hand">${hand.map(c => `<button class="hc ${!lock && c.cost > left ? 'no' : ''}" data-hand="${c.u}" aria-label="${esc(card[c.i].name)}, costs ${c.cost}, ${c.p} Combat Power">${cardHTML(c.i, { p: c.p, cost: c.cost })}</button>`).join('')}</div>
-  <div class="foot"><span class="energy" aria-label="${left} Chakra">${ICON.chakra}${left}</span><button class="btn ${lock && !P ? '' : 'go'}" data-act="${P ? 'skip' : st.over ? 'result' : 'end'}" ${!P && !st.over && lock ? 'disabled' : ''}>${P ? 'Skip Ahead' : st.over ? 'See Result' : st.sent || waiting ? 'Turn Sent' : parts.length ? `End Turn (${parts.join(', ')})` : 'End Turn'}</button><span class="meta">${v.deck} in Deck<br><span id="clock"></span></span></div>
+  <div class="foot"><span class="energy" aria-label="${left} Chakra">${ICON.chakra}${left}</span><button class="btn ${lock && !P ? '' : 'go'}" data-act="${P ? 'skip' : st.over ? 'result' : st.spec ? 'side' : 'end'}" ${!P && !st.over && lock && !st.spec ? 'disabled' : ''}>${P ? 'Skip Ahead' : st.over ? 'See Result' : st.spec ? `Watch ${esc(st.foe.name)}’s Side` : st.sent || waiting ? 'Turn Sent' : parts.length ? `End Turn (${parts.join(', ')})` : 'End Turn'}</button><span class="meta">${v.deck} in Deck<br><span id="clock"></span></span></div>
   <button class="strip" data-act="log">${ICON.log}<b>Turn Log</b><span>${last ? esc(last.text) : 'Nothing yet'}</span></button></div><aside class="logSide" aria-label="Turn log"><h2>Turn Log</h2>${logHTML(lines)}</aside></div>`;
 }
+const flipsFirst = v => st && st.spec ? `${v.first ? st.me : st.foe.name} flips first.` : v.first ? 'You flip first.' : 'Your opponent flips first.';
 function result() {
-  const v = st.view, r = st.result;
-  sheet(`<div class="res ${r}"><h2>${{ win: 'You win!', lose: 'Defeat', draw: 'Draw' }[r]}</h2><p>${st.conceded === 'foe' ? `${esc(st.foe.name)} conceded.` : st.conceded === 'me' ? 'You conceded.' : 'Your Combat Power is on the left.'}</p>
+  const v = st.view, r = st.result, won = r === 'win' ? st.me : st.foe.name;
+  sheet(`<div class="res ${st.spec && r === 'lose' ? 'win' : r}"><h2>${st.spec && r !== 'draw' ? `${esc(won)} Wins!` : { win: 'You win!', lose: 'Defeat', draw: 'Draw' }[r]}</h2><p>${st.spec ? (st.conceded ? `${esc(st.conceded === 'me' ? st.me : st.foe.name)} conceded. ` : '') + `${esc(st.me)}’s Combat Power is on the left.` : st.conceded === 'foe' ? `${esc(st.foe.name)} conceded.` : st.conceded === 'me' ? 'You conceded.' : 'Your Combat Power is on the left.'}</p>
   <div class="rows">${v.stages.map(s => `<div><span>${s.id ? stage[s.id].name : 'Hidden Location'}</span><b style="color:var(--${s.w > 0 ? 'good' : s.w < 0 ? 'bad' : 'soft'})">${s.t[0]} to ${s.t[1]}${s.q ? ` <small>${s.w > 0 ? 'Mission Won' : s.w < 0 ? 'Mission Lost' : 'Tied'}</small>` : ''}</b></div>`).join('')}</div>
-  <div class="btns"><button class="btn go" data-act="again" ${st.again ? 'disabled' : ''}>${st.again ? `Waiting for ${esc(st.foe.name)}` : st.foeAgain ? `${esc(st.foe.name)} Wants a Rematch. Accept` : 'Rematch'}</button>${st.cpu ? '' : '<button class="btn" data-act="redeck">Change Bingo Books</button>'}<button class="btn" data-act="close">Look at the Board</button><button class="btn" data-act="leave">Leave</button></div></div>`);
+  <div class="btns">${st.spec ? '<p class="hint">The players choose what happens next.</p>' : `<button class="btn go" data-act="again" ${st.again ? 'disabled' : ''}>${st.again ? `Waiting for ${esc(st.foe.name)}` : st.foeAgain ? `${esc(st.foe.name)} Wants a Rematch. Accept` : 'Rematch'}</button><button class="btn" data-act="redeck">Switch Bingo Book</button>${st.cpu ? '' : '<button class="btn" data-act="toLobby">Back to Lobby</button>'}`}<button class="btn" data-act="close">Look at the Board</button><button class="btn" data-act="leave">${st.cpu ? 'Leave' : 'Leave Room'}</button></div></div>`);
 }
 // While a turn is playing out, the log only shows what has already been revealed.
 const logLines = () => playing ? st.log.slice(0, playing.n + 1) : st.log;
@@ -221,7 +238,7 @@ async function playSteps(steps, prev) {
   }
   layer.replaceChildren(); playing = null;
 }
-let busy = false;
+let busy = false, told = '';   // told = the match whose result has been shown
 // the board just before the first flip: same as the first step, with that step's own card still face down
 function before(v, was) { if (was && playSteps.moves) return { ...was, energy: v.energy }; const up = new Set((was ? was.stages : []).flatMap(t => [...t.me, ...t.foe]).map(c => c.u)); return { ...v, stages: v.stages.map((t, k) => ({ ...t, t: was ? was.stages[k].t : t.t, me: t.me.map(c => up.has(c.u) ? c : { u: c.u, i: c.i, up: 0 }), foe: t.foe.map(c => up.has(c.u) ? c : { u: c.u, up: 0 }) })) }; }
 async function onState(s) {
@@ -234,7 +251,7 @@ async function onState(s) {
   staged = staged.filter(p => [...s.view.hand, ...s.view.stages.flatMap(t => t.me)].some(c => c.u === p.uid));
   if (busy) return;
   if (shown !== key && s.steps.length && !s.conceded) { shown = key; busy = true; const m = s.match; if (popCard) closeSheet(); playSteps.moves = s.steps[0].kind === 'move'; playing = { ...s.steps[0], hot: [], fx: null, text: 'Cards are flipping.', kind: '', view: before(s.steps[0].view, was) }; render(); await playSteps(s.steps, playing.view); busy = false; if (st && st.match !== m) { playing = null; } }
-  render(); if (st && st.over && st.phase === 'battle') result(); else if (st && st.phase === 'battle' && !st.sent) callTurn(st.view);
+  render(); if (st && st.over && st.phase === 'battle') { if (told !== st.match || document.querySelector('#sheet:not([hidden]) .res')) { told = st.match; result(); } else if (st.foeAgain && !st.spec) toast(`${st.foe.name} wants a rematch.`); } else if (st && st.phase === 'battle' && !st.sent) callTurn(st.view);
 }
 function render() {
   if (!D) return;
@@ -275,7 +292,10 @@ const ACT = {
   async copyCode() { try { await navigator.clipboard.writeText(st.code); toast('Code copied.'); } catch { toast(`The code is ${st.code}.`); } },
   log() { sheet(head('Turn Log') + `<div class="logSheet">${logHTML(logLines())}</div>`); }, turn() { const f = $('.flipper'); f.classList.toggle('back-up'); },
   flag() { if (st.over) return result(); sheet(head('Concede This Match?') + `<p>${esc(st.foe.name)} will win.</p><div class="btns"><button class="btn red" data-act="concede">Concede</button><button class="btn" data-act="close">Keep Playing</button></div>`); },
-  concede() { closeSheet(); fast = true; if (playSteps.wake) playSteps.wake(); sock.emit('concede'); }, again() { sock.emit('again'); }, redeck() { sock.emit('redeck'); }, leave() { closeSheet(); sock.emit('leave'); },
+  concede() { closeSheet(); fast = true; if (playSteps.wake) playSteps.wake(); sock.emit('concede'); }, again() { sock.emit('again'); }, redeck() { if (!st.cpu) return sock.emit('redeck'); page = 'cpu'; sock.emit('leave'); },
+  begin() { sock.emit('begin'); }, stand() { sock.emit('stand'); }, toLobby() { sock.emit('lobby'); }, side() { sock.emit('side'); },
+  quit() { sheet(head('Leave This Room?') + '<p>You’ll stop watching. You can come back with the room code.</p><div class="btns"><button class="btn red" data-act="leave">Leave Room</button><button class="btn" data-act="close">Keep Watching</button></div>'); },
+  leave() { closeSheet(); sock.emit('leave'); },
   newDeck() { openEdit({ name: `Bingo Book ${myDecks.length + 1}`, cards: [], places: [] }); },
   async saveDeck() {
     if (edit.busy) return; const d = { id: edit.id, name: edit.name.trim() || 'My Bingo Book', cards: edit.cards.slice(), places: edit.places.slice() }; edit.busy = true;

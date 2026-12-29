@@ -192,3 +192,10 @@ body { font-size: 16px; }
 @media (max-width: 699px) { .stage .scene { object-position: var(--sp); transform: scale(var(--sz)); transform-origin: var(--sp); } }
 .sceneBig { display: block; width: 100%; border-radius: 8px; margin: 4px 0 12px; } .stage:has(.scene) b, .stage:has(.scene) span { text-shadow: 0 1px 3px #000, 0 0 6px #000; }
 .stage.mission { box-shadow: none; } .stage.mission::after { content: ""; position: absolute; inset: 0; border: 3px solid #ffcf5a; pointer-events: none; }
+
+/* the room: next match, the line and the stands */
+.versus { display: grid; grid-template-columns: 1fr auto 1fr; align-items: stretch; } .versus > span { align-self: center; font: 400 22px/1 PO, BC, sans-serif; padding: 0 10px; }
+.corner { min-height: 92px; padding: 14px 12px; border-radius: 8px; display: grid; align-content: center; gap: 8px; text-align: center; background: #24598f; } .corner.two { background: #8f2a20; } .corner.none { background: var(--deep); color: var(--soft); outline: 2px dashed #8d7157; outline-offset: -2px; }
+.corner b { font: 800 26px/1.05 BC, sans-serif; overflow-wrap: anywhere; } .corner span { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; } .corner i, .people i { display: inline-flex; align-items: center; gap: 4px; font: 700 14px/1 BC, sans-serif; background: #160f0ab8; color: #fff; padding: 4px 8px; border-radius: 4px; } .corner .ico, .people .ico { width: 13px; height: 13px; } .hostTag { color: #ffcf5a !important; }
+.say { margin: 10px 0 0; } .people { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; } .people li { display: flex; align-items: center; gap: 8px; background: var(--panel); border-radius: 6px; padding: 9px 12px; min-height: 46px; } .people b { flex: 1; min-width: 0; font: 800 20px/1.1 BC, sans-serif; overflow-wrap: anywhere; } .people em { font: 800 20px/1 BC, sans-serif; color: var(--gold); width: 18px; } .standBtn { width: 100%; margin-top: 14px; }
+.battle { grid-template-columns: minmax(0, 1fr); } .bar { min-width: 0; } .bar .who small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .say { margin-bottom: 12px; }

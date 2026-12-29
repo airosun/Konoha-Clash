@@ -24,6 +24,7 @@ The game that used to live in this repo, Shinobi Showdown, is on the `shinobi-sh
 
 ## Rulings
 
+- A friend room holds up to 8. The host begins, the first two in line play, and everyone else watches from either player's side, hand included. The loser goes to the back of the line.
 - Whoever is winning flips first: more locations, then total Combat Power, then a coin flip.
 - Moves happen before any card flips. A moved card can go to a location where cards can't be played.
 - Kakuzu and Deidara destroy your weakest other card. Ties go to the most recent one.

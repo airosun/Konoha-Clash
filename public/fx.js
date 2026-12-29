@@ -118,7 +118,7 @@ function turnBanner(v) {
   if (v.turn === v.last) return finalBanner(v, b.getBoundingClientRect());
   const r = b.getBoundingClientRect(), e = document.createElement('div'); e.className = 'banner';
   e.style.cssText = `left:${r.left}px;width:${r.width}px`; e.style.top = r.top + r.height / 2 + 'px';
-  e.innerHTML = `<b>Turn ${v.turn}</b><span>${v.energy} Chakra. ${v.first ? 'You flip first.' : 'Your opponent flips first.'}</span>`;
+  e.innerHTML = `<b>Turn ${v.turn}</b><span>${v.energy} Chakra. ${flipsFirst(v)}</span>`;
   layer.append(e);
   const T = (x, s = 1) => `translate(${x}, -50%) scaleY(${s})`;
   const a = e.animate(calm.matches ? [{ transform: T('0'), opacity: 1 }, { transform: T('0'), opacity: 1 }] : [{ transform: T('-60%', .4), opacity: 0 }, { transform: T('0'), opacity: 1, offset: .16 }, { transform: T('0'), opacity: 1, offset: .82 }, { transform: T('60%', .4), opacity: 0 }], { duration: 1500, easing: 'ease-out' });
@@ -129,7 +129,7 @@ function turnBanner(v) {
 const FINAL_MS = 2600;
 function finalBanner(v, r) {
   const e = document.createElement('div'); e.className = 'finale';
-  e.innerHTML = `<i class="dim"></i><div class="band" style="top:${r.top + r.height / 2}px"><i class="edge"></i><i class="fill"></i><b>Final Turn</b><span>${v.energy} Chakra. ${v.first ? 'You flip first.' : 'Your opponent flips first.'}</span></div>`;
+  e.innerHTML = `<i class="dim"></i><div class="band" style="top:${r.top + r.height / 2}px"><i class="edge"></i><i class="fill"></i><b>Final Turn</b><span>${v.energy} Chakra. ${flipsFirst(v)}</span></div>`;
   layer.append(e);
   const o = (k, d, x = {}) => ({ duration: d, easing: 'cubic-bezier(.2,.8,.3,1)', fill: 'both', ...x }), q = s => e.querySelector(s);
   if (!calm.matches) {
