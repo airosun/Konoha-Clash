@@ -1,7 +1,7 @@
 // Every card, Summon, location and starter Bingo Book. Edit numbers and text here; behaviour lives in engine.js.
 'use strict';
 
-const RULES = { deckSize: 12, openingHand: 3, handLimit: 7, slots: 4, turns: 6, turnSeconds: 0 /* 0 = no turn timer */ };
+const RULES = { places: 3, deckSize: 12, openingHand: 3, handLimit: 7, slots: 4, turns: 6, turnSeconds: 0 /* 0 = no turn timer */ };
 // Ninja Rank is a label for a card's current Combat Power. min = lowest Combat Power for that rank.
 const RANKS = [{ id: 'kage', name: 'Kage', min: 10 }, { id: 'jonin', name: 'Jonin', min: 7 }, { id: 'chunin', name: 'Chunin', min: 4 }, { id: 'genin', name: 'Genin', min: 2 }, { id: 'academy', name: 'Academy Student', min: -99 }];
 // Chakra natures and their card colours. To add one: add a line here, then upload its symbol to public/img under the same name (yin.png for Yin).
@@ -134,12 +134,13 @@ const STAGES = [
 ];
 
 const by = (...s) => CARDS.filter(c => s.includes(c.style)).map(c => c.id);
+// places = the deck's 3 preferred locations
 const DECKS = [
-  { id: 'destroy', name: 'Eternal Sacrifice', style: 'Destroy and Swarm', plan: 'Make cheap clones and insects, then destroy them for value and finish with Pain.', face: 'pain', cards: by('Destroy', 'Swarm') },
-  { id: 'discard', name: 'Curse Mark', style: 'Discard and Ramp', plan: 'Throw Kimimaro away to transform him, and use extra Chakra to reach Orochimaru early.', face: 'orochimaru', cards: by('Discard', 'Ramp') },
-  { id: 'ongoing', name: 'Eyes of the Clan', style: 'Ongoing and Move', plan: 'Stack Ongoing bonuses, then move Lee, Minato and Guy where they’re needed.', face: 'madara', cards: by('Ongoing', 'Move') },
-  { id: 'weaken', name: 'Shadow and Poison', style: 'Weaken and Control', plan: 'Shrink the enemy cards, hide your real strength and lock the location down.', face: 'itachi', cards: by('Weaken', 'Control') },
-  { id: 'reveal', name: 'Will of Fire', style: 'On Reveal and Swarm', plan: 'Chain On Reveal Jutsu, copy the best one with Kakashi and count your natures with Hiruzen.', face: 'kakashi', cards: [...by('On Reveal'), 'naruto1', 'kabuto', 'kiba', 'kisame', 'yugito', 'temari'] },
+  { id: 'destroy', name: 'Eternal Sacrifice', style: 'Destroy and Swarm', plan: 'Make cheap clones and insects, then destroy them for value and finish with Pain.', face: 'pain', places: ['orochi', 'myoboku', 'bridge'], cards: by('Destroy', 'Swarm') },
+  { id: 'discard', name: 'Curse Mark', style: 'Discard and Ramp', plan: 'Throw Kimimaro away to transform him, and use extra Chakra to reach Orochimaru early.', face: 'orochimaru', places: ['training', 'office', 'summit'], cards: by('Discard', 'Ramp') },
+  { id: 'ongoing', name: 'Eyes of the Clan', style: 'Ongoing and Move', plan: 'Stack Ongoing bonuses, then move Lee, Minato and Guy where they’re needed.', face: 'madara', places: ['hyuga', 'mist', 'leaf'], cards: by('Ongoing', 'Move') },
+  { id: 'weaken', name: 'Shadow and Poison', style: 'Weaken and Control', plan: 'Shrink the enemy cards, hide your real strength and lock the location down.', face: 'itachi', places: ['rain', 'forest', 'kamui'], cards: by('Weaken', 'Control') },
+  { id: 'reveal', name: 'Will of Fire', style: 'On Reveal and Swarm', plan: 'Chain On Reveal Jutsu, copy the best one with Kakashi and count your natures with Hiruzen.', face: 'kakashi', places: ['uchiha', 'office', 'trial'], cards: [...by('On Reveal'), 'naruto1', 'kabuto', 'kiba', 'kisame', 'yugito', 'temari'] },
 ];
 
 // Art: drop a png, webp or jpg in public/img named after the card (hiashi.png, shadow-clone.png). Capitals, spaces and dashes don't matter.
@@ -164,4 +165,6 @@ for (const c of [...CARDS, ...STAGES]) c.text = c.text.replace(/: ([a-z])/g, (_,
 const byId = {}; for (const c of [...CARDS, ...FORMS, ...TOKENS]) byId[c.id] = c;
 const stageById = {}; for (const s of STAGES) stageById[s.id] = s;
 const validDeck = d => Array.isArray(d) && d.length === RULES.deckSize && new Set(d).size === d.length && d.every(id => CARDS.some(c => c.id === id));
-module.exports = { NATURES, TEAMS, RULES, RANKS, TEAM_BONUS, FRAMES, CARDS, FORMS, TOKENS, STAGES, DECKS, byId, stageById, validDeck, art };
+// a Bingo Book's preferred locations: up to 3 different ones, with one mission at most
+const validPlaces = p => Array.isArray(p) && p.length <= RULES.places && new Set(p).size === p.length && p.every(id => typeof id === 'string' && Object.hasOwn(stageById, id)) && p.filter(id => stageById[id].tier === 'mission').length <= 1;
+module.exports = { NATURES, TEAMS, RULES, RANKS, TEAM_BONUS, FRAMES, CARDS, FORMS, TOKENS, STAGES, DECKS, byId, stageById, validDeck, validPlaces, art };

@@ -2,7 +2,7 @@
 // Passwords are stored as salted scrypt hashes. The browser holds a random session token in an httpOnly cookie, and only its hash is stored.
 'use strict';
 const crypto = require('crypto'), { promisify } = require('util'), express = require('express');
-const { CARDS, RULES } = require('./cards');
+const { CARDS, RULES, validPlaces } = require('./cards');
 const scrypt = promisify(crypto.scrypt), known = new Set(CARDS.map(c => c.id));
 const DAYS = 90, MAX_DECKS = 60, COOKIE = 'kc_session';
 const sha = t => crypto.createHash('sha256').update(t).digest('hex');
@@ -15,14 +15,16 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS kc_users (id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name TEXT NOT NULL, name_key TEXT NOT NULL UNIQUE, pass_hash TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now())',
   'CREATE TABLE IF NOT EXISTS kc_sessions (token_hash TEXT PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES kc_users(id) ON DELETE CASCADE, expires_at TIMESTAMPTZ NOT NULL)',
   'CREATE TABLE IF NOT EXISTS kc_decks (user_id BIGINT NOT NULL REFERENCES kc_users(id) ON DELETE CASCADE, id TEXT NOT NULL, name TEXT NOT NULL, cards JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (user_id, id))',
+  "ALTER TABLE kc_decks ADD COLUMN IF NOT EXISTS places JSONB NOT NULL DEFAULT '[]'",   // preferred locations, added after the first release
 ];
 class Oops extends Error { constructor(status, text) { super(text); this.status = status; } }
 
 function cleanDeck(id, d) {
-  const name = String((d && d.name) || '').replace(/\s+/g, ' ').trim().slice(0, 24) || 'My Bingo Book', cards = d && d.cards;
+  const name = String((d && d.name) || '').replace(/\s+/g, ' ').trim().slice(0, 24) || 'My Bingo Book', cards = d && d.cards, places = (d && d.places) || [];
   if (!/^[\w-]{1,40}$/.test(id)) throw new Oops(400, 'That Bingo Book could not be read.');
   if (!Array.isArray(cards) || cards.length > RULES.deckSize || new Set(cards).size !== cards.length || !cards.every(c => known.has(c))) throw new Oops(400, 'That Bingo Book has cards that aren’t allowed.');
-  return { id, name, cards };
+  if (!validPlaces(places)) throw new Oops(400, 'Pick up to 3 different locations, with one mission at most.');
+  return { id, name, cards, places };
 }
 
 function mountAccounts(app, url = process.env.DATABASE_URL) {
@@ -43,7 +45,7 @@ function mountAccounts(app, url = process.env.DATABASE_URL) {
   const setCookie = (req, res, v, age) => res.cookie(COOKIE, v, { httpOnly: true, sameSite: 'lax', secure: req.secure, maxAge: age, path: '/' });
   const user = async req => { const t = token(req); if (!t) return null; return (await q('SELECT u.id, u.name FROM kc_sessions s JOIN kc_users u ON u.id = s.user_id WHERE s.token_hash = $1 AND s.expires_at > now()', [sha(t)]))[0] || null; };
   const need = async req => { const u = await user(req); if (!u) throw new Oops(401, 'You’ve been signed out. Sign in again.'); return u; };
-  const decks = id => q('SELECT id, name, cards FROM kc_decks WHERE user_id = $1 ORDER BY created_at, id', [id]);
+  const decks = id => q('SELECT id, name, cards, places FROM kc_decks WHERE user_id = $1 ORDER BY created_at, id', [id]);
   async function open(req, res, u) { const t = crypto.randomBytes(32).toString('base64url'); await q("INSERT INTO kc_sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + make_interval(days => $3))", [sha(t), u.id, DAYS]); setCookie(req, res, t, DAYS * 864e5); return { user: { name: u.name }, decks: await decks(u.id) }; }
   const wrap = f => async (req, res) => { try { res.set('Cache-Control', 'no-store'); res.json(await f(req, res)); } catch (e) { if (!(e instanceof Oops)) console.error('accounts', e.message); res.status(e.status || 503).json({ error: e instanceof Oops ? e.message : 'Saved Bingo Books can’t be reached right now. Try again in a moment.' }); } };
 
@@ -72,8 +74,8 @@ function mountAccounts(app, url = process.env.DATABASE_URL) {
   r.post('/logout', wrap(async (req, res) => { const t = token(req); if (t) await q('DELETE FROM kc_sessions WHERE token_hash = $1', [sha(t)]); setCookie(req, res, '', 0); return { ok: true }; }));
   r.put('/decks/:id', wrap(async req => {
     const u = await need(req), d = cleanDeck(req.params.id, req.body);
-    const done = await q(`INSERT INTO kc_decks (user_id, id, name, cards) SELECT $1::bigint, $2::text, $3::text, $4::jsonb WHERE (SELECT count(*) FROM kc_decks WHERE user_id = $1 AND id <> $2) < ${MAX_DECKS}
-      ON CONFLICT (user_id, id) DO UPDATE SET name = EXCLUDED.name, cards = EXCLUDED.cards, updated_at = now() RETURNING id`, [u.id, d.id, d.name, JSON.stringify(d.cards)]);
+    const done = await q(`INSERT INTO kc_decks (user_id, id, name, cards, places) SELECT $1::bigint, $2::text, $3::text, $4::jsonb, $5::jsonb WHERE (SELECT count(*) FROM kc_decks WHERE user_id = $1 AND id <> $2) < ${MAX_DECKS}
+      ON CONFLICT (user_id, id) DO UPDATE SET name = EXCLUDED.name, cards = EXCLUDED.cards, places = EXCLUDED.places, updated_at = now() RETURNING id`, [u.id, d.id, d.name, JSON.stringify(d.cards), JSON.stringify(d.places)]);
     if (!done.length) throw new Oops(400, `You can save up to ${MAX_DECKS} Bingo Books. Delete one first.`);
     return { deck: d };
   }));

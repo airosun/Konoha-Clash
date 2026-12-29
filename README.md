@@ -33,6 +33,7 @@ The game that used to live in this repo, Shinobi Showdown, is on the `shinobi-sh
 - Kimimaro transforms the first time he's discarded. After that he can be discarded for good.
 - A Wood Wall takes up a slot but never counts as that player's own card.
 - If a mission is tied, higher total Combat Power wins it. A match has one mission at most.
+- Each deck has up to 3 preferred locations (`places`), with one mission at most. Random ones fill any gaps. The match uses 3 of the 6, so a location both players picked is twice as likely.
 - Genjutsu only changes what the opponent sees. The server never sends them the real card or number. The CPU isn't fooled by it.
 - Hiashi also protects your Ongoing cards from locations.
 

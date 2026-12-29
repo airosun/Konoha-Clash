@@ -1,6 +1,6 @@
 // Konoha Clash rules engine. Pure state in, state out: no sockets, no timers, seeded randomness.
 'use strict';
-const { RULES, TEAM_BONUS, CARDS, STAGES, byId, stageById } = require('./cards');
+const { RULES, TEAM_BONUS, CARDS, STAGES, byId, stageById, validPlaces } = require('./cards');
 
 function rnd(g) { let t = g.seed = (g.seed + 0x6D2B79F5) | 0; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
 const pick = (g, a) => a[(rnd(g) * a.length) | 0];
@@ -11,18 +11,20 @@ const def = c => byId[c.id];
 const LANES = [0, 1, 2];
 
 // ---------- setup ----------
-function pickStages(g) {
-  const out = [];
-  for (const s of shuffle(g, STAGES.slice())) {
-    if (s.tier === 'mission' && out.some(x => x.tier === 'mission')) continue;   // at most one mission per match
-    out.push(s); if (out.length === 3) break;
-  }
-  return shuffle(g, out).map(s => s.id);
+// Takes locations from a list until there are 3, with no repeats and at most one mission.
+function three(out, list) {
+  for (const s of list) { if (out.length === 3) break; if (!out.includes(s) && !(s.tier === 'mission' && out.some(x => x.tier === 'mission'))) out.push(s); }
+  return out;
 }
-function newGame(decks, names, seed, stages) {
+// Each player brings 3 preferred locations (random ones fill any gaps). The match uses 3 of those 6, so one that both players picked is twice as likely.
+function pickStages(g, places) {
+  const six = [0, 1].flatMap(i => three((validPlaces(places[i]) ? places[i] : []).map(id => stageById[id]), shuffle(g, STAGES.slice())));
+  return three([], shuffle(g, six)).map(s => s.id);
+}
+function newGame(decks, names, seed, stages, places = []) {
   const g = { seed: seed | 0, uid: 0, seq: 0, turn: 0, last: RULES.turns, over: false, winner: null, conceded: null, first: 0, steps: [], who: -1, tally: null, lastReveal: null, p: [], stages: [] };
   g.salt = (rnd(g) * 1e6) | 0;
-  g.stages = (stages || pickStages(g)).map(id => ({ id, open: false, played: [false, false], lock: [0, 0], side: [[], []] }));
+  g.stages = (stages || pickStages(g, places)).map(id => ({ id, open: false, played: [false, false], lock: [0, 0], side: [[], []] }));
   // pile = discarded cards, fallen = destroyed cards, charge = Tenten's bonus waiting for the next On Reveal card
   g.p = decks.map((d, i) => ({ name: names[i], book: d.slice(), deck: shuffle(g, d.map(id => mk(g, id, i))), hand: [], energy: 0, bonus: 0, pile: [], fallen: [], charge: 0, trained: 0 }));
   for (const i of [0, 1]) for (let k = 0; k < RULES.openingHand; k++) draw(g, i);

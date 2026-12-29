@@ -85,6 +85,14 @@ t('missions', () => {
   eq(who('akatsuki', ['ino'], ['raikage']), 0); eq(who('akatsuki', [], ['raikage']), 1); eq(who('akatsuki', [], []), -1); eq(who('trial', ['konan', 'haku'], ['raikage']), 0); eq(who('bridge', ['ino'], ['raikage']), 1);
 });
 t('at most one mission', () => { for (let k = 0; k < 500; k++) assert(E.newGame([D.DECKS[0].cards, D.DECKS[1].cards], ['A', 'B'], k).stages.filter(s => D.stageById[s.id].tier === 'mission').length <= 1); });
+t('locations come from the two decks', () => {
+  assert(D.DECKS.every(d => d.places.length === 3 && D.validPlaces(d.places)));
+  const go = (a, b, k) => E.newGame([D.DECKS[0].cards, D.DECKS[1].cards], ['A', 'B'], k, null, [a, b]).stages.map(s => s.id), seen = {};
+  const A = ['leaf', 'rain', 'bell'], B = ['leaf', 'mist', 'trial'];
+  for (let k = 0; k < 600; k++) { const x = go(A, B, k); assert(new Set(x).size === 3 && x.every(id => A.includes(id) || B.includes(id)) && x.filter(id => D.stageById[id].tier === 'mission').length <= 1); x.forEach(id => { seen[id] = (seen[id] || 0) + 1; }); eq(go(A, A, k).sort(), A.slice().sort()); eq(new Set(go(['fire'], undefined, k)).size, 3); }
+  eq(Object.keys(seen).length, 5); assert(seen.leaf > seen.rain);
+  for (const x of [null, 'leaf', ['nope'], ['constructor'], ['leaf', 'leaf'], ['bell', 'trial'], ['leaf', 'rain', 'mist', 'fire'], [{}]]) assert(!D.validPlaces(x));
+});
 t('illegal turns', () => { const g = E.newGame([D.DECKS[0].cards, D.DECKS[1].cards], ['A', 'B'], 3); for (const x of [[{ uid: 999, s: 0 }], g.p[0].hand.map(c => ({ uid: c.uid, s: 0 })), [null], [{ uid: 999, s: 0, mv: 1 }], [{ uid: 999, act: 1 }], 'x']) assert(E.check(g, 0, x)); });
 t('enemy face-down cards stay secret', () => { const g = b(); const c = card(g, 'pain', 1); c.up = false; g.stages[0].side[1].push(c); eq(E.snapshot(g, 0).stages[0].foe, [{ u: c.uid, up: 0 }]); });
 

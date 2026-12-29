@@ -4,7 +4,7 @@ const E = require('../src/engine'), AI = require('../src/ai'), { DECKS, CARDS } 
 const N = +process.argv[2] || 150, w = {}, played = {}, won = {}; let draws = 0;
 const table = DECKS.map(() => DECKS.map(() => 0)), M = DECKS.length;
 for (let a = 0; a < M; a++) for (let b = a + 1; b < M; b++) for (let n = 0; n < N; n++) {
-  const g = E.newGame([DECKS[a].cards, DECKS[b].cards], ['A', 'B'], (Math.random() * 2 ** 31) | 0), used = [new Set(), new Set()];
+  const g = E.newGame([DECKS[a].cards, DECKS[b].cards], ['A', 'B'], (Math.random() * 2 ** 31) | 0, null, [DECKS[a].places, DECKS[b].places]), used = [new Set(), new Set()];
   while (!g.over) { const pl = [AI.choose(g, 0, 60), AI.choose(g, 1, 60)]; pl.forEach((x, i) => x.forEach(q => { const c = g.p[i].hand.find(c => c.uid === q.uid); if (c) used[i].add(c.id); })); E.playTurn(g, pl); }
   if (g.winner < 0) { draws++; continue; }
   table[a][b] += g.winner === 0; table[b][a] += g.winner === 1;

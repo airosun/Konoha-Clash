@@ -54,7 +54,7 @@ function help() {
   <h3>Teams</h3><p>Two teammates at one location get +1 Combat Power each. Three or more get +2 each. Versions of the same character count as one teammate, and Summons don’t count.</p><ul class="teamList">${D.teams.map(t => `<li>${badge(t.name)}<span><b>${esc(t.name)}</b>${esc(t.cards.join(', '))}</span></li>`).join('')}</ul>
   <h3>Ninja Rank</h3><ul class="ranks">${D.ranks.slice().reverse().map((x, i, a) => `<li><span class="pow r-${x.id}">${i ? x.min : 1}</span>${x.name}, ${i === a.length - 1 ? `${x.min} or more` : i ? `${x.min} to ${a[i + 1].min - 1}` : '1 or less'}</li>`).join('')}</ul>
   <h3>Chakra Natures</h3><p class="natures">${Object.keys(NATURE).map(k => `<i style="--c:${NATURE[k]}">${symbol(k)}${k}</i>`).join('')}</p>
-  <h3>Locations</h3><ul>${list('place')}</ul><h3>Missions</h3><p>These have their own way to win. Ties go to higher total Combat Power, and a match has one mission at most.</p><ul>${list('mission')}</ul>`);
+  <h3>Locations</h3><p>Each Bingo Book has 3 preferred locations. A match uses 3 of the 6 that you and your opponent bring, so a location you both picked is more likely.</p><ul>${list('place')}</ul><h3>Missions</h3><p>These have their own way to win. Ties go to higher total Combat Power, and a match has one mission at most.</p><ul>${list('mission')}</ul>`);
 }
 
 // ---------- menu pages ----------
@@ -74,7 +74,7 @@ async function api(path, method = 'GET', body) {
   if (!r.ok) { if (r.status === 401 && acct.user) { acct.user = null; myDecks = tidy(store.get('decks', [])); render(); } throw new Error(j.error || 'That didn’t work. Try again.'); }
   return j;
 }
-const tidy = l => (Array.isArray(l) ? l : []).filter(d => d && Array.isArray(d.cards)).map(d => ({ id: String(d.id), name: String(d.name || 'My Bingo Book'), cards: d.cards.filter(c => card[c]) }));
+const tidy = l => (Array.isArray(l) ? l : []).filter(d => d && Array.isArray(d.cards)).map(d => ({ id: String(d.id), name: String(d.name || 'My Bingo Book'), cards: d.cards.filter(c => card[c]), places: (Array.isArray(d.places) ? d.places : []).filter(p => stage[p]).slice(0, 3) }));
 async function signedIn(user, decks) {
   const mine = tidy(store.get('decks', [])), left = []; acct.user = user; myDecks = tidy(decks);
   for (const d of mine) { try { await api('/api/account/decks/' + encodeURIComponent(d.id), 'PUT', d); myDecks = myDecks.filter(x => x.id !== d.id).concat(d); } catch { left.push(d); } }
@@ -83,7 +83,7 @@ async function signedIn(user, decks) {
   return { moved: mine.length - left.length, left: left.length };
 }
 async function putDeck(d) {
-  if (acct.user) await api('/api/account/decks/' + encodeURIComponent(d.id), 'PUT', { name: d.name, cards: d.cards });
+  if (acct.user) await api('/api/account/decks/' + encodeURIComponent(d.id), 'PUT', { name: d.name, cards: d.cards, places: d.places });
   const k = myDecks.findIndex(x => x.id === d.id); if (k < 0) myDecks.push(d); else myDecks[k] = d;
   if (!acct.user) store.set('decks', myDecks);
 }
@@ -105,7 +105,7 @@ async function sendAcct(f) {
 const topBar = (t, back = 'home') => `<div class="top"><button class="iconBtn" data-go="${back}" aria-label="Back">${ICON.back}</button><h1>${t}</h1><button class="iconBtn" data-act="help" aria-label="How to play">${ICON.help}</button></div>`;
 function deckTile(d, tools) {
   const f = card[d.face || d.cards[0]] || card.naruto1, own = !d.plan;
-  return `<div class="deckWrap"><button class="deck ${!tools && chosen === d.id ? 'on' : ''}" data-deck="${esc(d.id)}" ${!tools ? `aria-pressed="${chosen === d.id}"` : ''}><h3>${esc(d.name)}</h3><em>${own ? `${d.cards.length} of 12 cards` : d.style}</em><p>${own ? esc(d.cards.slice(0, 5).map(c => nameOf(c)).join(', ')) + (d.cards.length > 5 ? '…' : '') : d.plan}</p><span class="face" style="background:${NATURE[f.nature] || NONE}">${picture(f.id)}</span></button>
+  return `<div class="deckWrap"><button class="deck ${!tools && chosen === d.id ? 'on' : ''}" data-deck="${esc(d.id)}" ${!tools ? `aria-pressed="${chosen === d.id}"` : ''}><h3>${esc(d.name)}</h3><em>${own ? `${d.cards.length} of 12 cards` : d.style}</em><p>${own ? esc(d.cards.slice(0, 5).map(c => nameOf(c)).join(', ')) + (d.cards.length > 5 ? '…' : '') : d.plan}</p><p class="favs">${ICON.pin}${d.places.length ? d.places.map(p => stage[p].name).join(', ') : 'Random locations'}</p><span class="face" style="background:${NATURE[f.nature] || NONE}">${picture(f.id)}</span></button>
   ${tools ? `<div class="deckTools"><button data-copy="${esc(d.id)}">${ICON.cards}Copy</button>${own ? `<button data-edit="${esc(d.id)}">${ICON.edit}Edit</button><button data-del="${esc(d.id)}">${ICON.trash}Delete</button>` : ''}</div>` : ''}</div>`;
 }
 const deckPicker = () => `<div class="decks">${allDecks().filter(full).map(d => deckTile(d)).join('')}</div>`;
@@ -126,10 +126,26 @@ function decksPage() {
 const groups = ['All', 'Destroy', 'Discard', 'Ongoing', 'On Reveal', 'Swarm', 'Weaken', 'Control', 'Ramp', 'Move'];
 const filters = () => `<div class="filters">${groups.map(g => `<button class="chip ${filter === g ? 'on' : ''}" data-filter="${g}">${g}</button>`).join('')}</div>`;
 const pool = () => D.cards.filter(c => filter === 'All' || c.style === filter).sort((a, b) => a.no - b.no);   // roster order
+const favArt = s => `<svg viewBox="0 0 64 64" aria-hidden="true">${STAGE_ART[s.id] || ''}</svg>`;
+function placeSheet() {
+  const row = s => { const on = edit.places.includes(s.id); return `<button class="favPick ${on ? 'on' : ''}" data-fav="${s.id}" aria-pressed="${on}"><span class="fav" style="--a:${s.a};--b:${s.b}">${favArt(s)}</span><span><b>${s.name}</b>${s.text}</span></button>`; };
+  const box = $('#sheet > div'), at = box && box.querySelector('.favPick') ? box.scrollTop : 0, act = document.activeElement && document.activeElement.dataset.fav;
+  sheet(head('Preferred Locations') + `<p class="favCount"><b>${edit.places.length} of 3</b> chosen.${edit.places.length < 3 ? ' Empty spots are filled at random.' : ''}</p>${D.stages.filter(s => s.tier === 'place').map(row).join('')}<h3>Missions</h3><p>You can prefer one mission at most.</p>${D.stages.filter(s => s.tier === 'mission').map(row).join('')}<div class="stick"><button class="btn go" data-act="close">Done</button></div>`);
+  $('#sheet > div').scrollTop = at; if (act) document.querySelector(`[data-fav="${act}"]`).focus({ preventScroll: true });
+}
+function favourite(id) {
+  const k = edit.places.indexOf(id), old = stage[id].tier === 'mission' && edit.places.findIndex(p => stage[p].tier === 'mission');
+  if (k >= 0) edit.places.splice(k, 1);
+  else if (old !== false && old >= 0) edit.places[old] = id;   // a second mission takes the first one's spot
+  else if (edit.places.length >= 3) return toast('You have 3 locations. Take one out first.');
+  else edit.places.push(id);
+  render(); placeSheet();
+}
 function editPage() {
   const n = edit.cards.length;
   return `<div class="page">${topBar('Build a Bingo Book', 'decks')}<label for="deckName" class="meta">Bingo Book Name</label><input id="deckName" maxlength="24" value="${esc(edit.name)}">
   <h2 class="sec">In This Bingo Book</h2><div class="pool">${edit.cards.slice().sort((a, b) => card[a].cost - card[b].cost).map(id => `<button data-toggle="${id}" aria-label="Remove ${esc(card[id].name)}">${cardHTML(id, { cost: card[id].cost })}</button>`).join('') || '<p style="grid-column:1/-1">Tap cards below to add them.</p>'}</div>
+  <h2 class="sec">Preferred Locations</h2><p class="hint">A match uses 3 of the 6 locations you and your opponent bring.</p><div class="favRow">${[0, 1, 2].map(k => { const s = stage[edit.places[k]]; return `<button class="fav ${s ? '' : 'none'}" data-act="places" ${s ? `style="--a:${s.a};--b:${s.b}"` : ''}>${s ? `${favArt(s)}<b>${s.name}</b>` : `${ICON.plus}<b>${edit.places.length ? 'Random' : 'Choose'}</b>`}</button>`; }).join('')}</div>
   <h2 class="sec">Add Cards</h2>${filters()}<div class="pool">${pool().map(c => { const on = edit.cards.includes(c.id); return `<button data-card="${c.id}" aria-label="${esc(c.name)}${on ? ', in this Bingo Book' : ''}">${cardHTML(c.id, { cost: c.cost, cls: on ? 'in' : '', lazy: 1 })}</button>`; }).join('')}</div>
   <div class="stick"><span class="count">${n} of 12</span><button class="btn go" data-act="saveDeck">${n === 12 ? 'Save Bingo Book' : 'Save Unfinished'}</button></div></div>`;
 }
@@ -247,19 +263,21 @@ function use(u, how, s) {
 function trim() { const v = st.view; for (const s of [0, 1, 2]) while (spaceAt(v, s) < 0) { const k = staged.findLastIndex(p => p.s === s); if (k < 0) break; staged.splice(k, 1); toast('There was no room left for that, so it’s back in your hand.'); } }
 function endTurn() { if (locked()) return; waiting = true; sock.emit('end', { match: st.match, turn: st.view.turn, plays: staged }); render(); }
 const myName = () => store.get('name', '');
-function openEdit(d) { tab = 'decks'; edit = { id: d.id || 'my' + Date.now(), name: d.name, cards: d.cards.slice() }; filter = 'All'; go('edit'); }
+function openEdit(d) { tab = 'decks'; edit = { id: d.id || 'my' + Date.now(), name: d.name, cards: d.cards.slice(), places: d.places.slice() }; filter = 'All'; go('edit'); }
 
+const bring = () => ({ deck: deckOf(chosen).cards, places: deckOf(chosen).places });
 const ACT = {
+  places() { placeSheet(); },
   close: closeSheet, help, end: endTurn, skip() { fast = true; if (playSteps.wake) playSteps.wake(); }, result,
-  cpu() { sock.emit('cpu', { name: myName(), deck: deckOf(chosen).cards, foe: foeDeck }); }, create() { sock.emit('create', { name: myName() }); },
-  ready() { sock.emit('deck', { deck: st.ready ? null : deckOf(chosen).cards }); },
+  cpu() { sock.emit('cpu', { name: myName(), ...bring(), foe: foeDeck }); }, create() { sock.emit('create', { name: myName() }); },
+  ready() { sock.emit('deck', st.ready ? { deck: null } : bring()); },
   async copyCode() { try { await navigator.clipboard.writeText(st.code); toast('Code copied.'); } catch { toast(`The code is ${st.code}.`); } },
   log() { sheet(head('Turn Log') + `<div class="logSheet">${logHTML(logLines())}</div>`); }, turn() { const f = $('.flipper'); f.classList.toggle('back-up'); },
   flag() { if (st.over) return result(); sheet(head('Concede This Match?') + `<p>${esc(st.foe.name)} will win.</p><div class="btns"><button class="btn red" data-act="concede">Concede</button><button class="btn" data-act="close">Keep Playing</button></div>`); },
   concede() { closeSheet(); fast = true; if (playSteps.wake) playSteps.wake(); sock.emit('concede'); }, again() { sock.emit('again'); }, redeck() { sock.emit('redeck'); }, leave() { closeSheet(); sock.emit('leave'); },
-  newDeck() { openEdit({ name: `Bingo Book ${myDecks.length + 1}`, cards: [] }); },
+  newDeck() { openEdit({ name: `Bingo Book ${myDecks.length + 1}`, cards: [], places: [] }); },
   async saveDeck() {
-    if (edit.busy) return; const d = { id: edit.id, name: edit.name.trim() || 'My Bingo Book', cards: edit.cards.slice() }; edit.busy = true;
+    if (edit.busy) return; const d = { id: edit.id, name: edit.name.trim() || 'My Bingo Book', cards: edit.cards.slice(), places: edit.places.slice() }; edit.busy = true;
     try { await putDeck(d); } catch (e) { edit.busy = false; return toast(e.message); }
     if (full(d)) { chosen = d.id; store.set('chosen', chosen); } toast(full(d) ? 'Bingo Book saved.' : 'Saved. Add more cards before you play it.'); if (!st && page === 'edit') go('decks');
   },
@@ -294,12 +312,13 @@ document.addEventListener('click', e => {
   if (d.use) return use(+d.use, d.how, d.to === undefined ? undefined : +d.to);
   if (d.stage) { const s = stage[d.stage]; return sheet(head(s.name) + `<p>${s.text}</p>${s.tier === 'mission' ? '<p class="hint">If the mission is tied, higher total Combat Power wins.</p>' : ''}`); }
   if (d.toggle) return toggle(d.toggle);
+  if (d.fav) return favourite(d.fav);
   if (d.card) return cardPop(d.card, {}, page === 'edit' && !st ? `<button class="btn go" data-toggle="${d.card}">${edit.cards.includes(d.card) ? 'Take Out' : 'Add to Bingo Book'}</button>` : '', b);
-  if (d.copy) { const x = deckOf(d.copy); return openEdit({ name: `${x.name} 2`.slice(0, 24), cards: x.cards }); }
+  if (d.copy) { const x = deckOf(d.copy); return openEdit({ name: `${x.name} 2`.slice(0, 24), cards: x.cards, places: x.places }); }
   if (d.edit) return openEdit(deckOf(d.edit));
   if (d.del) { const x = deckOf(d.del); return sheet(head('Delete This Bingo Book?') + `<p>${esc(x.name)} will be gone for good.</p><div class="btns"><button class="btn red" data-gone="${esc(d.del)}">Delete</button><button class="btn" data-act="close">Keep It</button></div>`); }
   if (d.gone) { b.disabled = true; return dropDeck(d.gone).then(() => { if (chosen === d.gone) chosen = 'destroy'; closeSheet(); toast('Bingo Book deleted.'); render(); }, err => { closeSheet(); toast(err.message); }); }
-  if (d.deck) { if (page === 'decks' && !st) { const x = deckOf(d.deck); return sheet(head(esc(x.name)) + (x.plan ? `<p>${x.plan}</p>` : '') + `<div class="pool" style="margin-top:12px">${x.cards.slice().sort((a, b) => card[a].cost - card[b].cost).map(c => `<button data-card="${c}">${cardHTML(c, { cost: card[c].cost })}</button>`).join('')}</div>`); } chosen = d.deck; store.set('chosen', chosen); if (st && st.ready) sock.emit('deck', { deck: deckOf(chosen).cards }); return render(); }
+  if (d.deck) { if (page === 'decks' && !st) { const x = deckOf(d.deck); return sheet(head(esc(x.name)) + (x.plan ? `<p>${x.plan}</p>` : '') + `<p class="favs">${ICON.pin}${x.places.length ? x.places.map(p => `<button class="linky" data-stage="${p}">${stage[p].name}</button>`).join('') : 'Random locations'}</p>` + `<div class="pool" style="margin-top:12px">${x.cards.slice().sort((a, b) => card[a].cost - card[b].cost).map(c => `<button data-card="${c}">${cardHTML(c, { cost: card[c].cost })}</button>`).join('')}</div>`); } chosen = d.deck; store.set('chosen', chosen); if (st && st.ready) sock.emit('deck', bring()); return render(); }
 });
 document.addEventListener('input', e => { if (e.target.id === 'name') store.set('name', e.target.value); if (e.target.id === 'deckName') edit.name = e.target.value; if (e.target.id === 'foeDeck') foeDeck = e.target.value; });
 document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'acctForm') return sendAcct(e.target); if (e.target.id === 'joinForm') sock.emit('join', { name: myName(), code: $('#code').value }); });

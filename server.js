@@ -39,7 +39,7 @@ function arm(r) {
   r.timer = setTimeout(() => { r.plays = r.plays.map(p => p || []); run(r); }, ms + 1500);
 }
 function begin(r) {
-  r.g = E.newGame(r.seats.map(s => s.deck), r.seats.map(s => s.name), (Math.random() * 2 ** 31) | 0);
+  r.g = E.newGame(r.seats.map(s => s.deck), r.seats.map(s => s.name), (Math.random() * 2 ** 31) | 0, null, r.seats.map(s => s.places));
   r.log = []; note(r, r.g.opening); delete r.g.opening;
   r.match = ++matchNo; r.plays = [null, null]; r.steps = []; r.stepTurn = 0; r.phase = 'battle'; r.seats.forEach(s => { s.again = false; });
   arm(r); send(r);
@@ -57,7 +57,8 @@ function run(r) {
   if (r.g.over) r.log.push({ t: r.g.turn, w: r.g.winner, text: r.g.winner < 0 ? 'The match is a draw.' : `${r.g.p[r.g.winner].name} wins the match!` });
   arm(r); send(r);
 }
-const cpuDeck = id => (D.DECKS.find(d => d.id === id) || D.DECKS[(Math.random() * D.DECKS.length) | 0]).cards;
+const cpuDeck = id => (D.DECKS.find(d => d.id === id) || D.DECKS[(Math.random() * D.DECKS.length) | 0]);
+const bring = (s, a) => { s.deck = a.deck || a.cards; s.places = D.validPlaces(a.places) ? a.places : []; return s; };   // a player's cards and preferred locations
 function drop(r, m) {   // a player leaves for good
   clearTimeout(m.hold); r.seats = r.seats.filter(x => x !== m);
   if (!r.seats.length || r.cpu) { clearTimeout(r.timer); rooms.delete(r.code); return; }
@@ -89,12 +90,12 @@ io.on('connection', sock => {
   });
   on('cpu', a => {
     if (!D.validDeck(a.deck)) return sock.emit('notice', 'Pick a full Bingo Book of 12 cards first.');
-    leave(); m = { pid, sid: sock.id, name: name(a.name) || 'Player', deck: a.deck };
-    r = { code: newCode(), cpu: true, foeDeck: a.foe, phase: 'battle', seats: [m, { name: 'CPU', cpu: true, deck: cpuDeck(a.foe) }], g: null }; rooms.set(r.code, r); begin(r);
+    leave(); m = bring({ pid, sid: sock.id, name: name(a.name) || 'Player' }, a);
+    r = { code: newCode(), cpu: true, foeDeck: a.foe, phase: 'battle', seats: [m, bring({ name: 'CPU', cpu: true }, cpuDeck(a.foe))], g: null }; rooms.set(r.code, r); begin(r);
   });
   on('deck', a => {
     if (!valid() || r.phase !== 'lobby') return;
-    if (a.deck === null) m.deck = null; else if (D.validDeck(a.deck)) m.deck = a.deck; else return sock.emit('notice', 'Pick a full Bingo Book of 12 cards first.');
+    if (a.deck === null) m.deck = null; else if (D.validDeck(a.deck)) bring(m, a); else return sock.emit('notice', 'Pick a full Bingo Book of 12 cards first.');
     if (r.seats.length === 2 && r.seats.every(s => s.deck)) begin(r); else send(r);
   });
   on('end', a => {
@@ -106,7 +107,7 @@ io.on('connection', sock => {
     run(r);
   });
   on('concede', () => { if (!valid() || !r.g || r.g.over) return; E.concede(r.g, seat()); r.log.push({ t: r.g.turn, w: seat(), text: `${m.name} concedes.` }); r.steps = []; clearTimeout(r.timer); r.deadline = null; send(r); });
-  on('again', () => { if (!valid() || !r.g || !r.g.over) return; m.again = true; if (r.cpu) { r.seats[1].deck = cpuDeck(r.foeDeck); return begin(r); } if (r.seats.every(s => s.again)) begin(r); else send(r); });
+  on('again', () => { if (!valid() || !r.g || !r.g.over) return; m.again = true; if (r.cpu) { bring(r.seats[1], cpuDeck(r.foeDeck)); return begin(r); } if (r.seats.every(s => s.again)) begin(r); else send(r); });
   on('redeck', () => { if (!valid() || !r.g || !r.g.over || r.cpu) return; r.phase = 'lobby'; r.g = null; r.seats.forEach(s => { s.deck = null; s.again = false; }); send(r); });
   on('leave', () => { leave(); sock.emit('home'); });
   sock.on('disconnect', () => { if (!valid()) return; const R = r, M = m; M.away = true; M.sid = null; M.hold = setTimeout(() => drop(R, M), GRACE); send(R); });
