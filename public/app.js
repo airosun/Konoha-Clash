@@ -14,7 +14,8 @@ function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('o
 function go(p) { page = p; render(); scrollTo(0, 0); }
 
 // ---------- card markup ----------
-const NATURE = { Fire: '#c2452b', Wind: '#34794d', Lightning: '#8c6810', Earth: '#8a6238', Water: '#2f6fae' }, NONE = '#596273';
+const NATURE = {}, SYMBOL = {}, NONE = '#596273';   // filled from the server
+const symbol = n => SYMBOL[n] ? `<img class="sym1" src="img/${SYMBOL[n]}" alt="${esc(n)}" draggable="false">` : '';
 const rankOf = p => D.ranks.find(r => p >= r.min);
 const nameOf = id => card[id].short || card[id].name;
 // a card's picture, framed the way it was set in the framing studio
@@ -23,7 +24,7 @@ function cardHTML(id, o = {}) {
   const d = card[id], p = o.p ?? d.power, diff = p - d.power;
   return `<div class="card ${d.token ? 'extra' : ''} ${id === 'sclone' || id === 'zclone' ? 'copy' : ''} ${o.cls || ''}" style="--c:${d.color || NATURE[d.nature] || NONE}">${picture(id, o.full, o.lazy)}` +
     (o.cost !== undefined && o.cost !== null ? `<span class="cost">${o.cost}</span>` : '') + (o.muted ? `<span class="mut">${ICON.close}</span>` : '') + (o.mask ? `<span class="eye">${ICON.eye}</span>` : '') + (o.can ? `<span class="can">${o.can === 'mv' ? ICON.move : ICON.act}</span>` : '') + (o.tag ? `<span class="tag">${o.tag}</span>` : '') +
-    `<span class="pow r-${rankOf(p).id} ${diff > 0 ? 'hi' : diff < 0 ? 'lo' : ''}">${p}</span>${d.nature ? `<span class="nat">${NAT[d.nature]}</span>` : ''}<span class="nm">${esc(nameOf(id))}</span></div>`;
+    `<span class="pow r-${rankOf(p).id} ${diff > 0 ? 'hi' : diff < 0 ? 'lo' : ''}">${p}</span>${d.nature ? `<span class="nat">${symbol(d.nature)}</span>` : ''}<span class="nm">${esc(nameOf(id))}</span></div>`;
 }
 const textOf = id => card[id].text || (card[id].form ? 'A transformed card. No other Jutsu.' : card[id].token ? 'An Extra Card with no Jutsu.' : 'No Jutsu, just strength.');
 function sheet(html) { const e = $('#sheet'); e.classList.remove('pop'); popCard = null; e.innerHTML = `<div role="dialog" aria-modal="true">${html}</div>`; e.hidden = false; const b = e.querySelector('button'); if (b) b.focus(); }
@@ -35,7 +36,7 @@ function cardPop(id, o = {}, actions = '', from = null) {
   const notes = [o.mask && `Your opponent sees this as ${esc(card[o.mask].name)}.`, o.muted && 'Its Jutsu has been switched off.', o.fog && 'Genjutsu here: this Combat Power may be false.', p !== d.power && `Printed Combat Power is ${d.power}.`].filter(Boolean);
   const facts = [d.token ? 'Extra Card' : null, d.cost !== null ? `Cost ${o.cost ?? d.cost}` : null, `Combat Power ${p}`, rankOf(p).name].filter(Boolean);
   e.innerHTML = `<div role="dialog" aria-modal="true" aria-label="${esc(d.name)}"><button class="flipper" data-act="turn" aria-label="Flip the card"><span class="face front">${cardHTML(id, { full: 1, p, muted: o.muted, cost: o.cost ?? d.cost })}</span>
-    <span class="face rear" style="--c:${d.color || NATURE[d.nature] || NONE}"><span class="rearTop"><b>${esc(d.name)}</b>${facts.map(f => `<i>${f}</i>`).join('')}</span>${d.jutsu ? `<span class="jn">${esc(d.jutsu)}</span>` : ''}${kw ? `<span class="kw">${kw}</span>` : ''}<span class="txt">${esc(textOf(id).replace(/^(On Reveal|Ongoing|When Destroyed|End of Turn|Transform|Activate|Move|Genjutsu): /, '').replace(/^./, c => c.toUpperCase()))}</span>${notes.map(n => `<span class="note">${n}</span>`).join('')}<span class="traits">${d.nature ? `<i>${NAT[d.nature]}${d.nature}</i>` : ''}${d.team ? `<i>${ICON.team}${esc(d.team)}</i>` : ''}</span><img src="img/${D.art[id]}" alt=""></span></button>
+    <span class="face rear" style="--c:${d.color || NATURE[d.nature] || NONE}"><span class="rearTop"><b>${esc(d.name)}</b>${facts.map(f => `<i>${f}</i>`).join('')}</span>${d.jutsu ? `<span class="jn">${esc(d.jutsu)}</span>` : ''}${kw ? `<span class="kw">${kw}</span>` : ''}<span class="txt">${esc(textOf(id).replace(/^(On Reveal|Ongoing|When Destroyed|End of Turn|Transform|Activate|Move|Genjutsu): /, '').replace(/^./, c => c.toUpperCase()))}</span>${notes.map(n => `<span class="note">${n}</span>`).join('')}<span class="traits">${d.nature ? `<i>${symbol(d.nature)}${d.nature}</i>` : ''}${d.team ? `<i>${ICON.team}${esc(d.team)}</i>` : ''}</span><img src="img/${D.art[id]}" alt=""></span></button>
     <div class="btns">${actions}<button class="btn" data-act="close">Close</button></div></div>`;
   e.hidden = false; e.classList.add('pop'); popCard = o.hand || null;
   const back = e.querySelector('.rear'), last = back.querySelector('.traits'); if (last.offsetTop + last.offsetHeight > back.clientHeight - 6) back.classList.add('tight');
@@ -50,7 +51,7 @@ function help() {
   <h3>Jutsu</h3><ul><li><b>On Reveal</b> happens once, when the card flips.</li><li><b>Ongoing</b> is active while the card is in play.</li><li><b>Activate</b> is used once, on any turn after the card is played.</li><li><b>End of Turn</b> repeats every turn.</li><li><b>Transform</b> turns a card into a stronger form for good.</li><li><b>Genjutsu</b> shows your opponent something false. The real Combat Power always counts.</li><li><b>Extra Cards</b> are clones, summons and other cards that didn’t start in a Bingo Book. A Wood Wall never counts as your own card.</li></ul>
   <h3>Teams</h3><p>Two teammates at one location get +1 Combat Power each. Three or more get +2 each. Versions of the same character count as one teammate, and Extra Cards don’t count.</p>
   <h3>Ninja Rank</h3><ul class="ranks">${D.ranks.slice().reverse().map((x, i, a) => `<li><span class="pow r-${x.id}">${i ? x.min : 1}</span>${x.name}, ${i === a.length - 1 ? `${x.min} or more` : i ? `${x.min} to ${a[i + 1].min - 1}` : '1 or less'}</li>`).join('')}</ul>
-  <h3>Chakra Natures</h3><p class="natures">${Object.keys(NAT).map(k => `<i style="--c:${NATURE[k]}">${NAT[k]}${k}</i>`).join('')}</p>
+  <h3>Chakra Natures</h3><p class="natures">${Object.keys(NATURE).map(k => `<i style="--c:${NATURE[k]}">${symbol(k)}${k}</i>`).join('')}</p>
   <h3>Locations</h3><ul>${list('place')}</ul><h3>Missions</h3><p>These have their own way to win. Ties go to higher total Combat Power, and a match has one mission at most.</p><ul>${list('mission')}</ul>`);
 }
 
@@ -318,6 +319,7 @@ document.addEventListener('pointerup', e => endDrag(e, true)); document.addEvent
 (async () => {
   app.innerHTML = '<div class="page"><p>Loading Konoha Clash. A sleeping server can take up to a minute to wake.</p></div>';
   D = await (await fetch('/api/data')).json();
+  for (const n of D.natures) { NATURE[n.name] = n.color; if (n.img) SYMBOL[n.name] = n.img; }
   for (const c of [...D.cards, ...D.tokens]) card[c.id] = c; for (const s of D.stages) stage[s.id] = s;
   myDecks = tidy(myDecks);
   api('/api/me').then(async r => { acct.on = r.on; if (r.user) await signedIn(r.user, r.decks); }, () => { acct.on = true; toast('Saved Bingo Books can’t be reached right now. You can still play.'); }).then(() => { if (!playing && page !== 'edit' && $('#sheet').hidden && !(document.activeElement && document.activeElement.tagName === 'INPUT')) render(); });

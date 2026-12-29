@@ -8,7 +8,7 @@ const app = express(), server = http.createServer(app), io = new Server(server);
 app.set('trust proxy', 1);   // Render sits in front of the app
 app.disable('x-powered-by');
 app.use(express.static(path.join(__dirname, 'public'), { setHeaders: r => r.setHeader('Cache-Control', 'no-cache') }));
-app.get('/api/data', (_, res) => res.json({ rules: D.RULES, ranks: D.RANKS, cards: D.CARDS, tokens: [...D.FORMS, ...D.TOKENS], stages: D.STAGES, decks: D.DECKS, art: D.art(), frames: D.FRAMES }));
+app.get('/api/data', (_, res) => res.json({ rules: D.RULES, ranks: D.RANKS, cards: D.CARDS, tokens: [...D.FORMS, ...D.TOKENS], stages: D.STAGES, decks: D.DECKS, art: D.art().cards, natures: Object.entries(D.NATURES).map(([name, color]) => ({ name, color, img: D.art().natures[name] || null })), frames: D.FRAMES }));
 require('./src/accounts').mountAccounts(app);
 app.get('/healthz', (_, res) => res.send('ok'));
 

@@ -4,6 +4,8 @@
 const RULES = { deckSize: 12, openingHand: 3, handLimit: 7, slots: 4, turns: 6, turnSeconds: 0 /* 0 = no turn timer */ };
 // Ninja Rank is a label for a card's current Combat Power. min = lowest Combat Power for that rank.
 const RANKS = [{ id: 'kage', name: 'Kage', min: 10 }, { id: 'jonin', name: 'Jonin', min: 7 }, { id: 'chunin', name: 'Chunin', min: 4 }, { id: 'genin', name: 'Genin', min: 2 }, { id: 'academy', name: 'Academy Student', min: -99 }];
+// Chakra natures and their card colours. To add one: add a line here, then upload its symbol to public/img under the same name (yin.png for Yin).
+const NATURES = { Fire: '#c2452b', Wind: '#34794d', Lightning: '#8c6810', Earth: '#8a6238', Water: '#2f6fae' };
 const TEAM_BONUS = [0, 0, 1, 2, 2];   // by number of different teammates at one location
 
 // kw: reveal | ongoing | activate | end | destroyed | transform | genjutsu | move | null
@@ -140,7 +142,8 @@ function art() {
   const rank = f => /\.webp$/i.test(f) ? 1 : /\.svg$/i.test(f) ? 0 : 2;
   for (const f of require('fs').readdirSync(require('path').join(__dirname, '../public/img'))) { const m = f.match(/^(.+)\.(png|webp|jpe?g|svg)$/i); if (!m) continue; const k = key(m[1]); if (!files[k] || rank(f) > rank(files[k])) files[k] = f; }
   for (const c of [...CARDS, ...FORMS, ...TOKENS]) { const o = [files[key(c.name)], files[c.id]].filter(Boolean).sort((a, b) => rank(b) - rank(a)); out[c.id] = o[0] || 'missing.svg'; }
-  return out;
+  const natures = {}; for (const n of Object.keys(NATURES)) if (files[key(n)]) natures[n] = files[key(n)];
+  return { cards: out, natures };
 }
 
 // How each picture sits on its card, set in the framing studio. s = small card, f = full card.
@@ -153,4 +156,4 @@ for (const c of [...CARDS, ...STAGES]) c.text = c.text.replace(/: ([a-z])/g, (_,
 const byId = {}; for (const c of [...CARDS, ...FORMS, ...TOKENS]) byId[c.id] = c;
 const stageById = {}; for (const s of STAGES) stageById[s.id] = s;
 const validDeck = d => Array.isArray(d) && d.length === RULES.deckSize && new Set(d).size === d.length && d.every(id => CARDS.some(c => c.id === id));
-module.exports = { RULES, RANKS, TEAM_BONUS, FRAMES, CARDS, FORMS, TOKENS, STAGES, DECKS, byId, stageById, validDeck, art };
+module.exports = { NATURES, RULES, RANKS, TEAM_BONUS, FRAMES, CARDS, FORMS, TOKENS, STAGES, DECKS, byId, stageById, validDeck, art };

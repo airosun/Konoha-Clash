@@ -9,15 +9,6 @@ const ICON = {
   move: I('<path d="M4 12h15M13 6l6 6-6 6"/>', L), act: I('<path d="M13 2L5 13.500h5.500L10 22l9-12.500h-6z" fill="currentColor"/>'), eye: I('<path d="M2 12q10-13 20 0-10 13-20 0z"/><circle cx="12" cy="12" r="3.200"/>', L), team: I('<circle cx="12" cy="7" r="3.500"/><path d="M5 20q0-7 7-7t7 7"/>', L),
   bolt: I('<path d="M13 2L5 13.5h5.5L10 22l9-12.5h-6z" fill="currentColor"/>'), edit: I('<path d="M4 20l1-5L16 4l4 4L9 19z"/>', L), trash: I('<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>', L), plus: I('<path d="M12 5v14M5 12h14"/>', L),
 };
-// chakra natures
-const N = d => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">${d}</svg>`;
-const NAT = {
-  Fire: N('<path d="M12 1q1.500 6 5.500 9.500T19 17a7 6.500 0 0 1-14 0q0-5 4-8 .3 3.500 2 3.500Q11 7 12 1z"/>'),
-  Wind: N('<path d="M2 8h11a3 3 0 1 0-3-3h2.400a.8.8 0 1 1 .8.700H2zM2 12.500h16a3.500 3.500 0 1 1-3.500 3.500H17a1 1 0 1 0 1-1H2zM2 17h8a3 3 0 1 1-3 3h2.400a.8.8 0 1 0 .6-.700H2z"/>'),
-  Lightning: N('<path d="M14 1L4 14h6.500L9 23l11-13.500h-7z"/>'),
-  Earth: N('<path d="M1 21L9 5l4 7 3-4 7 13z"/>'),
-  Water: N('<path d="M12 1.500Q20 11 20 15.500a8 7.500 0 0 1-16 0Q4 11 12 1.500z"/>'),
-};
 // the leaf on the back of every card
 const LEAF = '<svg viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M33 33a5 5 0 1 0-5-5c0 8 14 10 18 2 4-10-6-20-18-18C14 14 8 28 14 40l-8 12 14-4c14 8 32-2 34-18l4-12"/></svg>';
 // one simple motif per location
