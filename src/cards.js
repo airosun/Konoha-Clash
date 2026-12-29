@@ -11,7 +11,7 @@ const TEAMS = {
   'Team 7': { art: 'team-7' }, 'Team 8': { art: 'team-8' }, 'Team 10': { art: 'team-10' }, 'Team Guy': { art: 'team-guy' },
   Hyuga: { art: 'Byakugan', fill: 1 }, Uchiha: { art: 'Uchiha' }, Hokage: { art: 'Konohagakure' }, Sannin: { art: 'sannin' },
   'Sand Siblings': { art: 'Sunagakure' }, 'Sound Five': { art: 'Sound Five', fill: 1 }, Cloud: { art: 'Kumogakure', wide: 1 },
-  Mist: { art: 'Kirigakure' }, Stone: { art: 'Iwagakure' }, Taka: { art: 'team-taka', wide: 1 },
+  Mist: { art: 'Kirigakure' }, Stone: { art: 'Iwagakure' }, Taka: { art: 'team-taka', wide: 1 }, Jinchuriki: { art: 'team-jinchuriki', wide: 1 },
   'Itachi and Kisame': { art: 'Akatsuki', wide: 1 }, 'Hidan and Kakuzu': { art: 'Akatsuki', wide: 1 }, 'Sasori and Deidara': { art: 'Akatsuki', wide: 1 }, 'Pain and Konan': { art: 'Akatsuki', wide: 1 },
 };
 const TEAM_BONUS = [0, 0, 1, 2, 2];   // by number of different teammates at one location
@@ -101,6 +101,26 @@ const CARDS = [
   C('onoki', 'Onoki', 'Ramp', 6, 6, 'Earth', 'Stone', 'reveal', 'On Reveal: destroy the strongest enemy card here.'),
   C('karin', 'Karin', 'Move', 2, 2, null, 'Taka', 'ongoing', 'Ongoing: whenever another of your cards moves here, this gets +2 Combat Power.'),
   C('mu', 'Mu', 'Move', 3, 3, 'Earth', 'Stone', 'move', 'Move: you can move this once. When this moves, it leaves a Mu Clone behind with the same Combat Power.'),
+
+  // third set
+  C('blackz', 'Black Zetsu', 'Destroy', 3, 3, 'Earth', null, 'ongoing', 'Ongoing: whenever another of your cards is destroyed, this gets +1 Combat Power.'),
+  C('roshi', 'Roshi', 'Destroy', 4, 3, 'Fire', 'Jinchuriki', 'transform', 'Transform: when another of your cards here is destroyed, become Four-Tails Son Goku, with 7 Combat Power.'),
+  C('anko', 'Anko', 'Discard', 3, 2, 'Fire', null, 'reveal', 'On Reveal: discard a random card from your hand and add a 3-Combat Power Giant Snake here.'),
+  C('sasuke1', 'Sasuke (Part 1)', 'Discard', 3, 3, 'Fire', 'Team 7', 'transform', 'Transform: the first time you discard a card while this is in play, become Curse Mark Sasuke, with 7 Combat Power.', { char: 'sasuke', short: 'Sasuke P1' }),
+  C('han', 'Han', 'Ongoing', 3, 2, 'Water', 'Jinchuriki', 'ongoing', 'Ongoing: +3 Combat Power if this is your only card here.'),
+  C('utakata', 'Utakata', 'Ongoing', 4, 1, 'Water', 'Jinchuriki', 'ongoing', 'Ongoing: +1 Combat Power for each card in your hand.'),
+  C('kurotsuchi', 'Kurotsuchi', 'On Reveal', 2, 2, 'Earth', 'Stone', 'reveal', 'On Reveal: +3 Combat Power if your opponent played a card here this turn.'),
+  C('yagura', 'Yagura', 'On Reveal', 4, 1, 'Water', 'Jinchuriki', 'reveal', 'On Reveal: match the Combat Power of the strongest enemy card here.'),
+  C('jiraiyas', 'Jiraiya (Sage Mode)', 'Swarm', 5, 6, 'Fire', 'Sannin', 'reveal', 'On Reveal: your Summons in play get +2 Combat Power.', { char: 'jiraiya', short: 'Jiraiya SM' }),
+  C('kabutos', 'Kabuto (Sage Mode)', 'Swarm', 6, 6, 'Water', null, 'reveal', 'On Reveal: add a 4-Combat Power Reanimated Kage to each other location.', { char: 'kabuto', short: 'Kabuto SM' }),
+  C('chojuro', 'Chojuro', 'Weaken', 2, 2, 'Water', 'Mist', 'reveal', 'On Reveal: the last card your opponent played here gets -2 Combat Power.'),
+  C('itachis', 'Itachi (Susanoo)', 'Weaken', 6, 6, 'Fire', 'Itachi and Kisame', 'ongoing', 'Ongoing: enemy cards here have -2 Combat Power.', { char: 'itachi', short: 'Itachi SU' }),
+  C('mifune', 'Mifune', 'Control', 3, 4, null, null, 'ongoing', 'Ongoing: your opponent gets no team bonuses here.'),
+  C('masked', 'Masked Man', 'Control', 4, 4, 'Fire', 'Uchiha', 'reveal', 'On Reveal: return the last card your opponent played here to their hand, if it costs 4 or less.', { char: 'obito' }),
+  C('karui', 'Karui', 'Ramp', 3, 3, 'Lightning', 'Cloud', 'ongoing', 'Ongoing: your 6-Cost cards cost 1 less.'),
+  C('narutosage', 'Naruto (Sage Mode)', 'Ramp', 5, 6, 'Wind', 'Team 7', 'reveal', 'On Reveal: +6 Combat Power if you played no cards last turn.', { char: 'naruto', short: 'Naruto SM' }),
+  C('fu', 'Fu', 'Move', 3, 2, 'Wind', 'Jinchuriki', 'move', 'Move: you can move this once. When this moves, your other cards at the new location get +1 Combat Power.'),
+  C('minaton', 'Minato (Nine-Tails)', 'Move', 6, 6, 'Lightning', 'Hokage', 'reveal', 'On Reveal: +2 Combat Power for each time your cards have moved this match.', { char: 'minato', short: 'Minato NT' }),
 ];
 
 // The name of each card's Jutsu, shown on the card and called out when it's used. Rename them here.
@@ -116,22 +136,25 @@ const JUTSU = {
   chiyo: 'One’s Own Life Reincarnation', nagato: 'Samsara of Heavenly Life', sakon: 'Parasite Demon Demolition', suigetsu: 'Hydrification Jutsu', asuma: 'Flying Swallow', hashirama: 'Deep Forest Emergence',
   iruka: 'Academy Lesson', kakashim: 'Kamui Raikiri', sai: 'Super Beast Imitating Drawing', narutos: 'Shadow Clone Barrage', sasukem: 'Amaterasu', mei: 'Boil Release: Skilled Mist',
   zabuza: 'Hidden Mist Jutsu', kushina: 'Adamantine Sealing Chains', darui: 'Black Lightning', onoki: 'Particle Style: Atomic Dismantling', karin: 'Mind’s Eye of the Kagura', mu: 'Fission Jutsu',
+  blackz: 'Will of Kaguya', roshi: 'Lava Style: Scorching Rocks', anko: 'Hidden Shadow Snake Hands', sasuke1: 'Curse Mark of Heaven', han: 'Steam Armor', utakata: 'Soap Bubble Ninjutsu', kurotsuchi: 'Quicklime Congealing Jutsu', yagura: 'Water Mirror Jutsu',
+  jiraiyas: 'Sage Art: Frog Call', kabutos: 'Reanimation: Fallen Kage', chojuro: 'Hiramekarei', itachis: 'Totsuka Blade', mifune: 'Iaido', masked: 'Space-Time Barrier', karui: 'Cloud-Style Crescent Moon', narutosage: 'Sage Art: Rasenshuriken', fu: 'Hidden Scale Powder', minaton: 'Flying Thunder God',
   shisui: 'Body Flicker Jutsu', lee: 'Eight Inner Gates', haku: 'Crystal Ice Mirrors', minato: 'Flying Raijin Jutsu', guy: 'Daytime Tiger', obito: 'Kamui',
 };
 for (const c of CARDS) c.jutsu = JUTSU[c.id] || null;
 
 // Roster order, the same as in Shinobi Showdown. Hiashi and Hanabi are new, so they follow Neji.
-const ROSTER = `naruto1 narutos narutok sasuke sasukem sakura kakashi kakashim sai yamato hinata neji hiashi hanabi lee tenten guy kiba shino shikamaru choji ino kurenai asuma gaara1 gaara temari kankuro chiyo orochimaru kabuto jirobo kidomaru sakon tayuya kimimaro zabuza haku danzo zetsu kisame itachi deidara hidan kakuzu sasori konan nagato pain suigetsu karin hashirama tobirama hiruzen minato tsunade jiraiya raikage bee darui mei onoki mu obito madara yugito hanzo iruka konohamaru kushina shisui shizune`.split(' ');
+const ROSTER = `naruto1 narutos narutosage narutok sasuke1 sasuke sasukem sakura kakashi kakashim sai yamato hinata neji hiashi hanabi lee tenten guy kiba shino shikamaru choji ino kurenai asuma gaara1 gaara temari kankuro chiyo orochimaru kabuto kabutos jirobo kidomaru sakon tayuya kimimaro zabuza haku anko danzo zetsu blackz kisame itachi itachis deidara hidan kakuzu sasori konan nagato pain suigetsu karin hashirama tobirama hiruzen minato minaton tsunade jiraiya jiraiyas raikage bee darui karui mei chojuro yagura onoki kurotsuchi mu masked obito madara fu utakata han roshi yugito hanzo iruka konohamaru kushina mifune shisui shizune`.split(' ');
 for (const c of CARDS) c.no = ROSTER.indexOf(c.id) + 1;
 
 // Transformed versions. They keep their team and nature and don't count as Summons.
 const F = (id, from, name, power, short) => { const b = CARDS.find(c => c.id === from); return { ...b, id, name, short, power, kw: null, jutsu: null, text: '', form: from }; };
-const FORMS = [F('kimimaro2', 'kimimaro', 'Curse Mark Kimimaro', 9, 'Kimimaro CM'), F('choji2', 'choji', 'Butterfly Choji', 8, 'Choji BM'), F('gaara2', 'gaara1', 'One-Tail Shukaku', 10, 'Shukaku'), F('lee2', 'lee', 'Gates Open Lee', 6, 'Lee GO')];
+const FORMS = [F('kimimaro2', 'kimimaro', 'Curse Mark Kimimaro', 9, 'Kimimaro CM'), F('choji2', 'choji', 'Butterfly Choji', 8, 'Choji BM'), F('gaara2', 'gaara1', 'One-Tail Shukaku', 10, 'Shukaku'), F('lee2', 'lee', 'Gates Open Lee', 6, 'Lee GO'),
+  F('roshi2', 'roshi', 'Four-Tails Son Goku', 7, 'Son Goku'), F('sasuke1c', 'sasuke1', 'Curse Mark Sasuke', 7, 'Sasuke CM')];
 // Summons: they can't go in a Bingo Book. trap = sits on the enemy side and never counts as that player's own card.
 const T = (id, name, power, nature, extra) => ({ id, name, char: id, cost: null, power, nature, team: null, kw: null, text: '', token: true, ...extra });
 const TOKENS = [
   T('zclone', 'Zetsu Clone', 2, 'Earth'), T('paper', 'Paper Clone', 2, 'Wind'), T('toad', 'Toad', 4, 'Fire'), T('sclone', 'Shadow Clone', 1, 'Wind', { short: 'Clone' }), T('insect', 'Insect', 1, null), T('akamaru', 'Akamaru', 3, 'Earth'),
-  T('inkbird', 'Ink Bird', 2, 'Earth'), T('muclone', 'Mu Clone', 3, 'Earth'),
+  T('inkbird', 'Ink Bird', 2, 'Earth'), T('muclone', 'Mu Clone', 3, 'Earth'), T('edogen', 'Reanimated Gengetsu', 4, 'Water', { short: 'Gengetsu' }), T('edorasa', 'Reanimated Rasa', 4, 'Wind', { short: 'Rasa' }),
   T('crow', 'Crow', 2, null, { cost: 1 }), T('blackant', 'Black Ant', 2, null, { cost: 1 }), T('wall', 'Wood Wall', 0, null, { trap: true, color: '#8a5a24' }), T('snake', 'Giant Snake', 3, null, { short: 'Snake' }),
 ];
 
@@ -151,10 +174,18 @@ const STAGES = [
   S('kamui', 'Kamui Dimension', 'place', 'No cards can be played here after turn 4.', '#5a5678', '#24223a'),
   S('orochi', 'Orochimaru’s Hideout', 'place', 'After turn 4, each player returns one of their destroyed cards here at random.', '#7a5a8a', '#3a2a48'),
   S('fire', 'Land of Fire', 'place', 'Fire cards here have +2 Combat Power.', '#d8642c', '#7a2a1c'),
+  S('suna', 'Hidden Sand Village', 'place', 'Cards here can’t be destroyed.', '#c99a4f', '#7a5230'),
+  S('kumo', 'Hidden Cloud Village', 'place', 'Cards here that cost 5 or more have +3 Combat Power.', '#6d8fb5', '#3a4a6b'),
+  S('iwa', 'Hidden Stone Village', 'place', 'Cards that move here get +2 Combat Power.', '#a8805a', '#5a4230'),
+  S('iron', 'Land of Iron', 'place', 'Cards here with no Chakra Nature have +2 Combat Power.', '#8a9aa8', '#46525e'),
+  S('ramen', 'Ichiraku Ramen', 'place', 'End of turn: the weakest card on each side here gets +1 Combat Power.', '#d2703a', '#7a2f22'),
+  S('ryuchi', 'Ryuchi Cave', 'place', 'The first time you play a card here, discard a random card to give it +3 Combat Power.', '#6a7a4a', '#2f3a2a'),
+  S('shikkotsu', 'Shikkotsu Forest', 'place', 'Cards here can’t be weakened.', '#5aa08a', '#2a5a52'),
   S('bridge', 'Great Naruto Bridge', 'mission', 'Mission: have the most cards here.', '#4f86a8', '#2c4f6b'),
   S('bell', 'Bell Test', 'mission', 'Mission: have the most members of one team here.', '#4f9a5a', '#2a5a3a'),
   S('summit', 'Five Kage Summit', 'mission', 'Mission: have the single strongest card here.', '#6a8ab0', '#39496b'),
   S('akatsuki', 'Akatsuki Hideout', 'mission', 'Mission: have the lowest Combat Power here, with at least one card.', '#8a2a2f', '#2a1218'),
+  S('allied', 'Allied Shinobi Forces', 'mission', 'Mission: have cards from the most different teams here.', '#5a78a8', '#2f3f63'),
   S('trial', 'Mount Myoboku Trial', 'mission', 'Mission: have the most different Chakra Natures here.', '#8aa040', '#4a5a2a'),
 ];
 
@@ -169,6 +200,10 @@ const DECKS = [
   { id: 'rebirth', name: 'Forbidden Rebirth', style: 'Destroy and Discard', plan: 'Throw cards away and tear them down, then bring the best ones back with Nagato and Orochimaru.', face: 'nagato', places: ['orochi', 'valley', 'summit'], cards: ['sakon', 'zetsu', 'chiyo', 'kabuto', 'hidan', 'konan', 'suigetsu', 'kakuzu', 'tayuya', 'jirobo', 'nagato', 'orochimaru'] },
   { id: 'squad', name: 'Leaf Squad', style: 'Swarm and On Reveal', plan: 'Fill the board with clones and teammates, then lift them all with Asuma and Hashirama.', face: 'narutos', places: ['leaf', 'myoboku', 'bell'], cards: ['konohamaru', 'naruto1', 'hinata', 'iruka', 'shikamaru', 'asuma', 'sai', 'sakura', 'narutos', 'tobirama', 'hashirama', 'kakashim'] },
   { id: 'alliance', name: 'Shinobi Alliance', style: 'Control, Weaken and Move', plan: 'Shut down enemy Jutsu, wear their cards down and let Onoki finish the strongest one.', face: 'mei', places: ['chunin', 'kamui', 'bridge'], cards: ['shizune', 'shisui', 'haku', 'karin', 'yugito', 'zabuza', 'mu', 'darui', 'kushina', 'sasukem', 'mei', 'onoki'] },
+  { id: 'beasts', name: 'Tailed Beasts', style: 'Destroy and Ongoing', plan: 'Group the Jinchuriki for their team bonus, and destroy your own cards to wake Son Goku.', face: 'roshi', places: ['valley', 'forest', 'orochi'], cards: ['zetsu', 'hidan', 'chiyo', 'fu', 'han', 'blackz', 'kakuzu', 'konan', 'roshi', 'utakata', 'yagura', 'nagato'] },
+  { id: 'sages', name: 'Sage Arts', style: 'Swarm and Ramp', plan: 'Fill the board with Summons, let Karui make your biggest cards cheaper, then power everything up.', face: 'narutosage', places: ['myoboku', 'ramen', 'kumo'], cards: ['konohamaru', 'naruto1', 'shino', 'karui', 'kiba', 'yamato', 'gaara', 'narutos', 'narutosage', 'jiraiyas', 'kabutos', 'narutok'] },
+  { id: 'rogues', name: 'Cursed Rogues', style: 'Discard, Weaken and Control', plan: 'Discard to set off Sasuke and Kimimaro, and shrink whatever your opponent plays.', face: 'itachis', places: ['ryuchi', 'kamui', 'rain'], cards: ['sakon', 'chojuro', 'kidomaru', 'kabuto', 'kurotsuchi', 'anko', 'sasuke1', 'mifune', 'tayuya', 'masked', 'kimimaro', 'itachis'] },
+  { id: 'thunder', name: 'Flying Thunder', style: 'Move', plan: 'Keep your cards moving. Minato’s Nine-Tails form counts every move you make.', face: 'minaton', places: ['iwa', 'bridge', 'chunin'], cards: ['tenten', 'shisui', 'lee', 'haku', 'karin', 'mu', 'fu', 'temari', 'minato', 'guy', 'obito', 'minaton'] },
 ];
 
 // Art: drop a png, webp or jpg in public/img named after the card (hiashi.png, shadow-clone.png). Capitals, spaces and dashes don't matter.
