@@ -77,7 +77,7 @@ const frame = c => edits[c.id] || c.frame;
 const css = f => `height:${f[2]}%;top:${f[1]}%;transform:translateX(-${f[0]}%)`;
 const same = (a, b) => JSON.stringify([a.s, a.f]) === JSON.stringify([b.s, b.f]), edited = c => !same(frame(c), c.frame);
 function face(c, v, size) {
-  return `<span class="card ${/^[sz]clone$/.test(c.id) ? 'copy' : ''}" style="--c:${NAT[c.nature] || '#596273'};${size || ''}"><span class="art"><img data-id="${c.id}" data-v="${v}" src="img/${c.img}" alt="" draggable="false" style="${css(frame(c)[v])}"></span>${c.cost === null ? '' : `<span class="cost">${c.cost}</span>`}<span class="pow r-${c.rank}">${c.power}</span><span class="nm">${esc(v === 'f' ? c.name : c.short)}</span></span>`;
+  return `<span class="card ${/^[sz]clone$/.test(c.id) ? 'copy' : ''}" style="--c:${c.color || NAT[c.nature] || '#596273'};${size || ''}"><span class="art"><img data-id="${c.id}" data-v="${v}" src="img/${c.img}" alt="" draggable="false" style="${css(frame(c)[v])}"></span>${c.cost === null ? '' : `<span class="cost">${c.cost}</span>`}<span class="pow r-${c.rank}">${c.power}</span><span class="nm">${esc(v === 'f' ? c.name : c.short)}</span></span>`;
 }
 const size = (w, h, s) => `--w:${w}px;--h:${h}px;--strip:${s}px`;
 const PRE = [['s', 'Cards and hand', 110, 141, 18], ['s', 'Board on a phone', 78, 98, 17], ['s', 'Board on a computer', 172, 125, 21], ['f', 'Full card', 170, 238, 26]];

@@ -98,7 +98,7 @@ const FORMS = [F('kimimaro2', 'kimimaro', 'Curse Mark Kimimaro', 9, 'Kimimaro CM
 const T = (id, name, power, nature, extra) => ({ id, name, char: id, cost: null, power, nature, team: null, kw: null, text: '', token: true, ...extra });
 const TOKENS = [
   T('zclone', 'Zetsu Clone', 2, 'Earth'), T('paper', 'Paper Clone', 2, 'Wind'), T('toad', 'Toad', 4, 'Fire'), T('sclone', 'Shadow Clone', 1, 'Wind', { short: 'Clone' }), T('insect', 'Insect', 1, null), T('akamaru', 'Akamaru', 3, 'Earth'),
-  T('crow', 'Crow', 2, null, { cost: 1 }), T('blackant', 'Black Ant', 2, null, { cost: 1 }), T('wall', 'Wood Wall', 0, null, { trap: true }), T('snake', 'Giant Snake', 3, null, { short: 'Snake' }),
+  T('crow', 'Crow', 2, null, { cost: 1 }), T('blackant', 'Black Ant', 2, null, { cost: 1 }), T('wall', 'Wood Wall', 0, null, { trap: true, color: '#8a5a24' }), T('snake', 'Giant Snake', 3, null, { short: 'Snake' }),
 ];
 
 const S = (id, name, tier, text, a, b) => ({ id, name, tier, text, a, b });

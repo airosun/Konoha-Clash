@@ -3,7 +3,7 @@
 const fs = require('fs'), path = require('path'), D = require('../../src/cards'), out = process.argv[2], root = path.join(__dirname, '../..');
 fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(path.join(out, 'img'), { recursive: true }); fs.mkdirSync(path.join(out, 'fonts'));
 const art = D.art(), kind = c => c.form ? 'Transformations' : c.token ? 'Extra cards' : 'Cards';
-const list = [...D.CARDS.slice().sort((a, b) => a.no - b.no), ...D.FORMS, ...D.TOKENS].map(c => ({ id: c.id, name: c.name, short: c.short || c.name, cost: c.cost, power: c.power, nature: c.nature, style: c.style || '', kind: kind(c), rank: D.RANKS.find(r => c.power >= r.min).id, img: art[c.id], frame: D.FRAMES[c.id] }));
+const list = [...D.CARDS.slice().sort((a, b) => a.no - b.no), ...D.FORMS, ...D.TOKENS].map(c => ({ id: c.id, name: c.name, short: c.short || c.name, cost: c.cost, power: c.power, nature: c.nature, color: c.color, style: c.style || '', kind: kind(c), rank: D.RANKS.find(r => c.power >= r.min).id, img: art[c.id], frame: D.FRAMES[c.id] }));
 for (const c of list) fs.copyFileSync(path.join(root, 'public/img', c.img), path.join(out, 'img', c.img));
 fs.writeFileSync(path.join(out, 'cards.json'), '[\n' + list.map(c => JSON.stringify(c)).join(',\n') + '\n]\n');
 for (const f of ['potta-one-latin-400-normal', 'barlow-condensed-latin-700-normal', 'barlow-condensed-latin-800-normal', 'barlow-latin-500-normal', 'barlow-latin-700-normal']) fs.copyFileSync(path.join(root, 'public/fonts', f + '.woff2'), path.join(out, 'fonts', f + '.woff2'));
