@@ -42,6 +42,8 @@ Drop files in `public/img` (png, webp, jpg or svg) named after the card, for exa
 
 Chakra nature symbols work the same way: `fire.webp`, `wind.webp` and so on. To add a nature, add it to `NATURES` in `src/cards.js` and upload a picture with the same name.
 
+Team symbols are set in `TEAMS` in `src/cards.js`, which names the picture each team uses.
+
 The picture's position and zoom on the small and full card live in `src/frames.json`. They are set in the framing studio, a Claude artifact whose source is in `tools/framing-studio`. Card order is `ROSTER` in `src/cards.js`.
 
 ## Accounts

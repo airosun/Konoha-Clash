@@ -162,3 +162,10 @@ body { font-size: 16px; }
 .nat { width: 23px; height: 23px; padding: 0; background: none; left: 2px; bottom: 20px; border-radius: 0; filter: drop-shadow(0 1px 2px #000a); } .front .nat { width: 54px; height: 54px; left: 8px; bottom: 48px; padding: 0; }
 .traits .sym1 { width: 24px; height: 24px; } .natures .sym1 { width: 28px; height: 28px; } .traits i { min-height: 30px; }
 @media (min-width: 700px) { .nat { width: 28px; height: 28px; } }
+
+/* team symbols on a light badge, so black line art stays visible */
+.team { flex: none; display: block; width: 23px; height: 23px; border-radius: 50%; background: #fbf1dc; border: 1.5px solid #160f0a; overflow: hidden; padding: 2.5px; } .team img { position: static; display: block; width: 100%; height: 100%; object-fit: contain; opacity: 1; } .team.fill { padding: 0; }
+.card .team { position: absolute; right: 2px; bottom: 20px; z-index: 1; } .front .card .team { position: absolute; width: 54px; height: 54px; right: 8px; bottom: 48px; padding: 7px; border-width: 3px; z-index: 1; } .front .card .team.fill { padding: 0; }
+.traits .team { width: 26px; height: 26px; } .teamList { list-style: none; padding: 0 !important; } .teamList li { display: flex; align-items: center; gap: 10px; } .teamList .team { width: 40px; height: 40px; padding: 5px; } .teamList .team.fill { padding: 0; } .teamList b { display: block; }
+@media (min-width: 700px) { .card .team { width: 28px; height: 28px; padding: 3px; } .card .team.fill { padding: 0; } }
+.card .team.wide, .traits .team.wide { padding: 1px; } .teamList .team.wide { padding: 2px; } .front .card .team.wide { padding: 3px; }
