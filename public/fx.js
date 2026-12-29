@@ -83,6 +83,7 @@ function fxBefore(s) {
   const x = FX[f.id]; if (!x) return 0;
   const [sym, color, move] = x, src = f.src && rectOf(f.src), to = [...new Set([...s.hot, ...(f.ko ? [f.ko] : [])])].filter(u => u !== f.src && rectOf(u));
   if (src) { hitCard(f.src, color); ring(mid(src), color, 1.2); }
+  if (s.call && src) callOut(s.call, mid(src), color);
   if (f.stage !== undefined) { const r = stageRect(f.stage); if (r) { ring(mid(r), color, 2.2); if (move === 'aura' && !to.length) pop(sym, color, mid(r), 90); } }
   if (move === 'hand' && !src && f.stage === undefined) { pop(sym, color, zone(s.mine), 80); return 420; }
   if (move === 'hand') { const p = src ? mid(src) : f.stage !== undefined ? mid(stageRect(f.stage)) : zone(!s.mine); if (src) pop(sym, color, p, 60); fly(sym, color, p, zone(s.mine), src ? 260 : 0, 460); return src ? 560 : 380; }
@@ -98,6 +99,12 @@ function fxBefore(s) {
     else { if (src && !i) pop(sym, color, mid(src)); ring(p, color, 1.3, d + 160); pop(sym, color, p, 44, d + 160); hitCard(u, color, d + 180); }
   });
   return 400 + (to.length - 1) * 70;
+}
+// the Jutsu's name over the card using it, kept on screen
+function callOut(name, p, color) {
+  const e = document.createElement('b'); e.className = 'call'; e.textContent = name; e.style.borderColor = color; e.style.visibility = 'hidden'; layer.append(e);
+  const w = e.offsetWidth / 2 + 6; e.style.visibility = ''; const T = (y, s) => `translate(-50%, ${y}%) scale(${s})`;
+  run(e, [{ transform: T(-60, .5), opacity: 0 }, { transform: T(-130, 1.06), opacity: 1, offset: .15 }, { transform: T(-130, 1), opacity: 1, offset: .82 }, { transform: T(-170, 1), opacity: 0 }], { duration: 1500, easing: 'ease-out' }, { x: Math.max(w, Math.min(innerWidth - w, p.x)), y: p.y });
 }
 function slash(p, color, d = 0) { for (const k of [0, 1, 2]) { const e = document.createElement('div'); e.className = 'cut'; e.style.color = color; run(e, [{ transform: `translate(-50%,-50%) translate(${k * 14 - 14}px) rotate(62deg) scaleX(0)`, opacity: 1 }, { transform: `translate(-50%,-50%) translate(${k * 14 - 14}px) rotate(62deg) scaleX(1)`, opacity: 1, offset: .5 }, { transform: `translate(-50%,-50%) translate(${k * 14 - 14}px) rotate(62deg) scaleX(1) scaleY(0)`, opacity: 0 }], { duration: 380, delay: d + k * 50 }, p); } }
 function fall(sym, color, p, d = 0) { run(symEl(sym, color, 58), [{ transform: 'translate(-50%,-260%) scale(1.3)', opacity: 0 }, { transform: 'translate(-50%,-50%) scale(1)', opacity: 1, offset: .55 }, { transform: 'translate(-50%,-50%) scale(1.3,.8)', opacity: 1, offset: .7 }, { transform: 'translate(-50%,-50%) scale(1.1)', opacity: 0 }], { duration: 620, delay: d, easing: 'ease-in' }, p); ring(p, color, 1.3, d + 340); }

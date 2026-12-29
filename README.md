@@ -12,6 +12,7 @@ The game that used to live in this repo, Shinobi Showdown, is on the `shinobi-sh
 | File | What it holds |
 | --- | --- |
 | `src/cards.js` | Every card, transformed form, extra card, location, starter bingo book and match setting. Change numbers here. |
+| `src/cards.js`, `JUTSU` | The name of each card's Jutsu. |
 | `src/engine.js` | The rules. New Jutsu go in `REVEAL`, `compute`, `destroy`, `activate` or the end of `reveal`. |
 | `src/ai.js` | The CPU opponent. |
 | `src/accounts.js` | Sign-in and saved bingo books. |

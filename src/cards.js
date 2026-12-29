@@ -73,8 +73,22 @@ const CARDS = [
   C('obito', 'Obito', 'Move', 5, 6, 'Fire', 'Uchiha', 'reveal', 'On Reveal: move your other cards here to other locations with room and give each +2 Combat Power.'),
 ];
 
+// The name of each card's Jutsu, shown on the card and called out when it's used. Rename them here.
+const JUTSU = {
+  zetsu: 'Spore Jutsu', hidan: 'Jashin’s Immortality', konan: 'Paper Clone Jutsu', kakuzu: 'Earth Grudge Fear', deidara: 'Explosive Clay', pain: 'Almighty Push',
+  kidomaru: 'Spider War Bow', kabuto: 'Dead Soul Jutsu', tayuya: 'Demon Flute: Chains of Fantasia', jirobo: 'Earth Dome Prison', kimimaro: 'Curse Mark of the Earth', orochimaru: 'Reanimation Jutsu',
+  hanabi: 'Gentle Fist', hinata: 'Protective Eight Trigrams', neji: 'Eight Trigrams Sixty-Four Palms', sasuke: 'Chidori Stream', hiashi: 'Eight Trigrams Palm Rotation', madara: 'Perfect Susano’o',
+  tenten: 'Twin Rising Dragons', sakura: 'Mystical Palm Jutsu', kakashi: 'Sharingan', jiraiya: 'Summoning Jutsu: Toad', hiruzen: 'Five Release: Great Combo Jutsu', tsunade: 'Creation Rebirth',
+  konohamaru: 'Rasengan', naruto1: 'Shadow Clone Jutsu', shino: 'Parasitic Insect Jutsu', kiba: 'Man Beast Clone', kankuro: 'Puppet Master Jutsu', tobirama: 'Multi Shadow Clone Jutsu',
+  shizune: 'Poison Fog', kurenai: 'Demonic Illusion: Tree Binding Death', sasori: 'Iron Sand Drizzle', itachi: 'Tsukuyomi', kisame: 'Samehada', hanzo: 'Salamander’s Poison Mist',
+  ino: 'Mind Transfer Jutsu', shikamaru: 'Shadow Possession Jutsu', yamato: 'Wood Locking Wall', temari: 'Wind Scythe Jutsu', gaara: 'Shield of Sand', danzo: 'Cursed Tongue Eradication Seal',
+  yugito: 'Two-Tails Chakra Cloak', bee: 'Eight-Tails Chakra Cloak', choji: 'Butterfly Mode', gaara1: 'Feigned Sleep Jutsu', narutok: 'Nine-Tails Chakra Transfer',
+  shisui: 'Body Flicker Jutsu', lee: 'Eight Inner Gates', haku: 'Crystal Ice Mirrors', minato: 'Flying Raijin Jutsu', guy: 'Daytime Tiger', obito: 'Kamui',
+};
+for (const c of CARDS) c.jutsu = JUTSU[c.id] || null;
+
 // Transformed versions. They keep their team and nature and don't count as extra cards.
-const F = (id, from, name, power, short) => { const b = CARDS.find(c => c.id === from); return { ...b, id, name, short, power, kw: null, text: '', form: from }; };
+const F = (id, from, name, power, short) => { const b = CARDS.find(c => c.id === from); return { ...b, id, name, short, power, kw: null, jutsu: null, text: '', form: from }; };
 const FORMS = [F('kimimaro2', 'kimimaro', 'Curse Mark Kimimaro', 9, 'Kimimaro CM'), F('choji2', 'choji', 'Butterfly Choji', 8, 'Choji BM'), F('gaara2', 'gaara1', 'One-Tail Shukaku', 10, 'Shukaku'), F('lee2', 'lee', 'Gates Open Lee', 6, 'Lee GO')];
 // Extra cards: they can't go in a bingo book. trap = sits on the enemy side and never counts as that player's own card.
 const T = (id, name, power, nature, extra) => ({ id, name, char: id, cost: null, power, nature, team: null, kw: null, text: '', token: true, ...extra });

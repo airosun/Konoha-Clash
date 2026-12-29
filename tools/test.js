@@ -15,6 +15,8 @@ const count = (g, id, i = 0) => g.stages.reduce((a, s) => a + s.side[i].filter(c
 const eq = assert.deepEqual;
 
 t('pool', () => { eq(D.CARDS.length, 54); assert(D.DECKS.every(d => D.validDeck(d.cards))); eq(new Set(D.DECKS.flatMap(d => d.cards)).size, 54); for (const s of new Set(D.CARDS.map(c => c.style))) eq(D.CARDS.filter(c => c.style === s).length, 6); });
+t('every Jutsu has its own name', () => { const w = D.CARDS.filter(c => c.kw); assert(w.every(c => c.jutsu)); eq(new Set(w.map(c => c.jutsu)).size, w.length); });
+t('names are called, and a blocked attacker keeps theirs apart', () => { const g = b(); g.steps = []; put(g, 0, 1, 'gaara', 'ino'); play(g, 0, ['temari', 0]); const c = g.steps.find(s => s.call); eq(c.call, 'Shield of Sand'); assert(!g.steps.some(s => s.call === 'Wind Scythe Jutsu')); });
 // destroy
 t('kakuzu eats the weakest; zetsu leaves a clone', () => { const g = b(); put(g, 0, 0, 'zetsu', 'raikage'); play(g, 0, ['kakuzu', 0]); eq(P(g, 'kakuzu'), 4); eq(count(g, 'zclone'), 1); eq(count(g, 'raikage'), 1); });
 t('hidan returns to hand with +2 each time', () => { const g = b(); put(g, 0, 0, 'hidan'); play(g, 0, ['kakuzu', 0]); eq(g.p[0].hand[0].id, 'hidan'); eq(g.p[0].hand[0].mod, 2); });

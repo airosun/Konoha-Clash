@@ -24,7 +24,7 @@ function send(r) {
     const sock = sockOf(m); if (!sock) return;
     const f = r.seats[1 - i];
     const msg = { code: r.code, cpu: r.cpu, phase: r.phase, me: m.name, foe: f ? { name: f.name, ready: !!f.deck, away: !!f.away } : null, ready: !!m.deck };
-    if (r.g) Object.assign(msg, { match: r.match, view: E.snapshot(r.g, i), steps: r.steps.map(s => ({ text: s.text[i], hot: s.hot, kind: s.kind, fx: s.fx, mine: s.who === i || (s.fx && s.fx.o === i), n: s.n, view: s.view[i] })), stepTurn: r.stepTurn,
+    if (r.g) Object.assign(msg, { match: r.match, view: E.snapshot(r.g, i), steps: r.steps.map(s => ({ text: s.text[i], call: s.call, hot: s.hot, kind: s.kind, fx: s.fx, mine: s.who === i || (s.fx && s.fx.o === i), n: s.n, view: s.view[i] })), stepTurn: r.stepTurn,
       log: r.log.map(l => l.rows ? { t: l.t, rows: l.rows[i] } : { t: l.t, w: l.w < 0 ? '' : l.w === i ? 'me' : 'foe', text: Array.isArray(l.text) ? l.text[i] : l.text }),
       sent: !!r.plays[i], foeSent: !!r.plays[1 - i], over: r.g.over, result: r.g.over ? (r.g.winner < 0 ? 'draw' : r.g.winner === i ? 'win' : 'lose') : null,
       conceded: r.g.conceded === null ? null : r.g.conceded === i ? 'me' : 'foe', again: !!m.again, foeAgain: !!(f && f.again), left: r.deadline ? Math.max(0, r.deadline - Date.now()) : null });
