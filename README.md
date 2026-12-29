@@ -40,6 +40,8 @@ The game that used to live in this repo, Shinobi Showdown, is on the `shinobi-sh
 
 Drop files in `public/img` (png, webp, jpg or svg) named after the card, for example `hanabi.png` or `shadow-clone.png`. Capitals, spaces and dashes don't matter, and an uploaded png or jpg replaces the picture that ships with the game. Keep them near 420 pixels wide.
 
+The picture's position and zoom on the small and full card live in `src/frames.json`. They are set in the framing studio, a Claude artifact whose source is in `tools/framing-studio`. Card order is `ROSTER` in `src/cards.js`.
+
 ## Accounts
 
 Players can make an account to keep their bingo books on any device. This needs a Postgres database (the Neon project is called Konoha-Clash).

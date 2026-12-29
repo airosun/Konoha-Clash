@@ -87,6 +87,10 @@ const JUTSU = {
 };
 for (const c of CARDS) c.jutsu = JUTSU[c.id] || null;
 
+// Roster order, the same as in Shinobi Showdown. Hiashi and Hanabi are new, so they follow Neji.
+const ROSTER = `naruto1 narutok sasuke sakura kakashi yamato hinata neji hiashi hanabi lee tenten guy kiba shino shikamaru choji ino kurenai gaara1 gaara temari kankuro orochimaru kabuto jirobo kidomaru tayuya kimimaro haku danzo zetsu kisame itachi deidara hidan kakuzu sasori konan pain tobirama hiruzen minato tsunade jiraiya raikage bee obito madara yugito hanzo konohamaru shisui shizune`.split(' ');
+for (const c of CARDS) c.no = ROSTER.indexOf(c.id) + 1;
+
 // Transformed versions. They keep their team and nature and don't count as extra cards.
 const F = (id, from, name, power, short) => { const b = CARDS.find(c => c.id === from); return { ...b, id, name, short, power, kw: null, jutsu: null, text: '', form: from }; };
 const FORMS = [F('kimimaro2', 'kimimaro', 'Curse Mark Kimimaro', 9, 'Kimimaro CM'), F('choji2', 'choji', 'Butterfly Choji', 8, 'Choji BM'), F('gaara2', 'gaara1', 'One-Tail Shukaku', 10, 'Shukaku'), F('lee2', 'lee', 'Gates Open Lee', 6, 'Lee GO')];
@@ -139,7 +143,11 @@ function art() {
   return out;
 }
 
+// How each picture sits on its card, set in the framing studio. s = small card, f = full card.
+// [x, y, zoom]: the point across the picture that sits in the middle (%), the picture's top edge (% of the window's height), and its height (% of the window's height).
+const FRAMES = require('./frames.json');
+
 const byId = {}; for (const c of [...CARDS, ...FORMS, ...TOKENS]) byId[c.id] = c;
 const stageById = {}; for (const s of STAGES) stageById[s.id] = s;
 const validDeck = d => Array.isArray(d) && d.length === RULES.deckSize && new Set(d).size === d.length && d.every(id => CARDS.some(c => c.id === id));
-module.exports = { RULES, RANKS, TEAM_BONUS, CARDS, FORMS, TOKENS, STAGES, DECKS, byId, stageById, validDeck, art };
+module.exports = { RULES, RANKS, TEAM_BONUS, FRAMES, CARDS, FORMS, TOKENS, STAGES, DECKS, byId, stageById, validDeck, art };

@@ -17,9 +17,11 @@ function go(p) { page = p; render(); scrollTo(0, 0); }
 const NATURE = { Fire: '#c2452b', Wind: '#3f8f5c', Lightning: '#b8891a', Earth: '#8a6238', Water: '#2f6fae' }, NONE = '#596273';
 const rankOf = p => D.ranks.find(r => p >= r.min);
 const nameOf = id => card[id].short || card[id].name;
+// a card's picture, framed the way it was set in the framing studio
+function picture(id, full, lazy) { const f = (D.frames[id] || { s: [50, 3, 94], f: [50, 3, 94] })[full ? 'f' : 's']; return `<span class="art"><img src="img/${D.art[id]}" alt="" draggable="false" ${lazy ? 'loading="lazy"' : ''} style="height:${f[2]}%;top:${f[1]}%;transform:translateX(-${f[0]}%)"></span>`; }
 function cardHTML(id, o = {}) {
   const d = card[id], p = o.p ?? d.power, diff = p - d.power;
-  return `<div class="card ${d.token ? 'extra' : ''} ${/svg$/.test(D.art[id]) ? 'drawn' : ''} ${id === 'sclone' || id === 'zclone' ? 'copy' : ''} ${o.cls || ''}" style="--c:${NATURE[d.nature] || NONE}"><img src="img/${D.art[id]}" alt="" draggable="false">` +
+  return `<div class="card ${d.token ? 'extra' : ''} ${id === 'sclone' || id === 'zclone' ? 'copy' : ''} ${o.cls || ''}" style="--c:${NATURE[d.nature] || NONE}">${picture(id, o.full, o.lazy)}` +
     (o.cost !== undefined && o.cost !== null ? `<span class="cost">${o.cost}</span>` : '') + (o.muted ? `<span class="mut">${ICON.close}</span>` : '') + (o.mask ? `<span class="eye">${ICON.eye}</span>` : '') + (o.can ? `<span class="can">${o.can === 'mv' ? ICON.move : ICON.act}</span>` : '') + (o.tag ? `<span class="tag">${o.tag}</span>` : '') +
     `<span class="pow r-${rankOf(p).id} ${diff > 0 ? 'hi' : diff < 0 ? 'lo' : ''}">${p}</span>${d.nature ? `<span class="nat">${NAT[d.nature]}</span>` : ''}<span class="nm">${esc(nameOf(id))}</span></div>`;
 }
@@ -32,7 +34,7 @@ function cardPop(id, o = {}, actions = '', from = null) {
   const d = card[id], e = $('#sheet'), p = o.p ?? d.power, kw = { reveal: 'On Reveal', ongoing: 'Ongoing', destroyed: 'When Destroyed', activate: id === 'itachi' ? 'Genjutsu and Activate' : 'Activate', end: 'End of Turn', transform: 'Transform', genjutsu: 'Genjutsu', move: 'Move' }[d.kw];
   const notes = [o.mask && `Your opponent sees this as ${esc(card[o.mask].name)}.`, o.muted && 'Its Jutsu has been switched off.', o.fog && 'Genjutsu here: this Combat Power may be false.', p !== d.power && `Printed Combat Power is ${d.power}.`].filter(Boolean);
   const facts = [d.token ? 'Extra card' : null, d.cost !== null ? `Cost ${o.cost ?? d.cost}` : null, `Combat Power ${p}`, rankOf(p).name].filter(Boolean);
-  e.innerHTML = `<div role="dialog" aria-modal="true" aria-label="${esc(d.name)}"><button class="flipper" data-act="turn" aria-label="Flip the card"><span class="face front">${cardHTML(id, { p, muted: o.muted, cost: o.cost ?? d.cost })}</span>
+  e.innerHTML = `<div role="dialog" aria-modal="true" aria-label="${esc(d.name)}"><button class="flipper" data-act="turn" aria-label="Flip the card"><span class="face front">${cardHTML(id, { full: 1, p, muted: o.muted, cost: o.cost ?? d.cost })}</span>
     <span class="face rear" style="--c:${NATURE[d.nature] || NONE}"><span class="rearTop"><b>${esc(d.name)}</b>${facts.map(f => `<i>${f}</i>`).join('')}</span>${d.jutsu ? `<span class="jn">${esc(d.jutsu)}</span>` : ''}${kw ? `<span class="kw">${kw}</span>` : ''}<span class="txt">${esc(textOf(id).replace(/^(On Reveal|Ongoing|When Destroyed|End of Turn|Transform|Activate|Move|Genjutsu): /, '').replace(/^./, c => c.toUpperCase()))}</span>${notes.map(n => `<span class="note">${n}</span>`).join('')}<span class="traits">${d.nature ? `<i>${NAT[d.nature]}${d.nature}</i>` : ''}${d.team ? `<i>${ICON.team}${esc(d.team)}</i>` : ''}</span><img src="img/${D.art[id]}" alt=""></span></button>
     <div class="btns">${actions}<button class="btn" data-act="close">Close</button></div></div>`;
   e.hidden = false; e.classList.add('pop'); popCard = o.hand || null;
@@ -100,7 +102,7 @@ async function sendAcct(f) {
 const topBar = (t, back = 'home') => `<div class="top"><button class="iconBtn" data-go="${back}" aria-label="Back">${ICON.back}</button><h1>${t}</h1><button class="iconBtn" data-act="help" aria-label="How to play">${ICON.help}</button></div>`;
 function deckTile(d, tools) {
   const f = card[d.face || d.cards[0]] || card.naruto1, own = !d.plan;
-  return `<div class="deckWrap"><button class="deck ${!tools && chosen === d.id ? 'on' : ''}" data-deck="${esc(d.id)}" ${!tools ? `aria-pressed="${chosen === d.id}"` : ''}><h3>${esc(d.name)}</h3><em>${own ? `${d.cards.length} of 12 cards` : d.style}</em><p>${own ? esc(d.cards.slice(0, 5).map(c => nameOf(c)).join(', ')) + (d.cards.length > 5 ? '…' : '') : d.plan}</p><span class="face" style="background:${NATURE[f.nature] || NONE}"><img src="img/${D.art[f.id]}" alt=""></span></button>
+  return `<div class="deckWrap"><button class="deck ${!tools && chosen === d.id ? 'on' : ''}" data-deck="${esc(d.id)}" ${!tools ? `aria-pressed="${chosen === d.id}"` : ''}><h3>${esc(d.name)}</h3><em>${own ? `${d.cards.length} of 12 cards` : d.style}</em><p>${own ? esc(d.cards.slice(0, 5).map(c => nameOf(c)).join(', ')) + (d.cards.length > 5 ? '…' : '') : d.plan}</p><span class="face" style="background:${NATURE[f.nature] || NONE}">${picture(f.id)}</span></button>
   ${tools ? `<div class="deckTools"><button data-copy="${esc(d.id)}">${ICON.cards}Copy</button>${own ? `<button data-edit="${esc(d.id)}">${ICON.edit}Edit</button><button data-del="${esc(d.id)}">${ICON.trash}Delete</button>` : ''}</div>` : ''}</div>`;
 }
 const deckPicker = () => `<div class="decks">${allDecks().filter(full).map(d => deckTile(d)).join('')}</div>`;
@@ -115,17 +117,17 @@ function lobby() {
 const tabs = () => `<div class="tabs" role="tablist">${[['decks', 'Bingo books'], ['cards', 'Cards']].map(([k, n]) => `<button role="tab" id="tab-${k}" aria-selected="${tab === k}" aria-controls="panel" data-tab="${k}">${n}</button>`).join('')}</div>`;
 function decksPage() {
   return `<div class="page">${topBar('Cards and bingo books')}${tabs()}<div id="panel" role="tabpanel" aria-labelledby="tab-${tab}">${tab === 'cards'
-    ? `${filters()}<div class="pool">${pool().map(c => `<button data-card="${c.id}" aria-label="${esc(c.name)}">${cardHTML(c.id, { cost: c.cost })}</button>`).join('')}</div>`
+    ? `${filters()}<div class="pool">${pool().map(c => `<button data-card="${c.id}" aria-label="${esc(c.name)}">${cardHTML(c.id, { cost: c.cost, lazy: 1 })}</button>`).join('')}</div>`
     : `${acctLine('page')}<button class="btn go" data-act="newDeck">${ICON.plus}Build a bingo book</button>${myDecks.length ? `<h2 class="sec">Your bingo books</h2><div class="decks">${myDecks.map(d => deckTile(d, 1)).join('')}</div>` : ''}<h2 class="sec">Starter bingo books</h2><div class="decks">${D.decks.map(d => deckTile(d, 1)).join('')}</div>`}</div></div>`;
 }
 const groups = ['All', 'Destroy', 'Discard', 'Ongoing', 'On Reveal', 'Swarm', 'Weaken', 'Control', 'Ramp', 'Move'];
 const filters = () => `<div class="filters">${groups.map(g => `<button class="chip ${filter === g ? 'on' : ''}" data-filter="${g}">${g}</button>`).join('')}</div>`;
-const pool = () => D.cards.filter(c => filter === 'All' || c.style === filter).sort((a, b) => a.cost - b.cost || a.name.localeCompare(b.name));
+const pool = () => D.cards.filter(c => filter === 'All' || c.style === filter).sort((a, b) => a.no - b.no);   // roster order
 function editPage() {
   const n = edit.cards.length;
   return `<div class="page">${topBar('Build a bingo book', 'decks')}<label for="deckName" class="meta">Bingo book name</label><input id="deckName" maxlength="24" value="${esc(edit.name)}">
   <h2 class="sec">In this bingo book</h2><div class="pool">${edit.cards.slice().sort((a, b) => card[a].cost - card[b].cost).map(id => `<button data-toggle="${id}" aria-label="Remove ${esc(card[id].name)}">${cardHTML(id, { cost: card[id].cost })}</button>`).join('') || '<p style="grid-column:1/-1">Tap cards below to add them.</p>'}</div>
-  <h2 class="sec">Add cards</h2>${filters()}<div class="pool">${pool().map(c => { const on = edit.cards.includes(c.id); return `<button data-card="${c.id}" aria-label="${esc(c.name)}${on ? ', in this bingo book' : ''}">${cardHTML(c.id, { cost: c.cost, cls: on ? 'in' : '' })}</button>`; }).join('')}</div>
+  <h2 class="sec">Add cards</h2>${filters()}<div class="pool">${pool().map(c => { const on = edit.cards.includes(c.id); return `<button data-card="${c.id}" aria-label="${esc(c.name)}${on ? ', in this bingo book' : ''}">${cardHTML(c.id, { cost: c.cost, cls: on ? 'in' : '', lazy: 1 })}</button>`; }).join('')}</div>
   <div class="stick"><span class="count">${n} of 12</span><button class="btn go" data-act="saveDeck">${n === 12 ? 'Save bingo book' : 'Save unfinished'}</button></div></div>`;
 }
 
