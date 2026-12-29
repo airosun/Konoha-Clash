@@ -34,11 +34,11 @@ const closeSheet = () => { $('#sheet').hidden = true; $('#sheet').classList.remo
 const head = t => `<div class="sheetTop"><h2>${t}</h2><button class="iconBtn" data-act="close" aria-label="Close">${ICON.close}</button></div>`;
 // The card lifts to the middle of the screen, spins, and lands on its back, where the ability is written.
 function cardPop(id, o = {}, actions = '', from = null) {
-  const d = card[id], e = $('#sheet'), p = o.p ?? d.power, kw = { reveal: 'On Reveal', ongoing: 'Ongoing', destroyed: 'When Destroyed', activate: id === 'itachi' ? 'Genjutsu and Activate' : 'Activate', end: 'End of Turn', transform: 'Transform', genjutsu: 'Genjutsu', move: 'Move' }[d.kw];
+  const d = card[id], e = $('#sheet'), p = o.p ?? d.power, kw = { reveal: 'On Reveal', ongoing: 'Ongoing', destroyed: 'When Destroyed', discarded: 'When Discarded', activate: id === 'itachi' ? 'Genjutsu and Activate' : 'Activate', end: 'End of Turn', transform: 'Transform', genjutsu: 'Genjutsu', move: 'Move' }[d.kw];
   const notes = [o.mask && `Your opponent sees this as ${esc(card[o.mask].name)}.`, o.muted && 'Its Jutsu has been switched off.', o.fog && 'Genjutsu here: this Combat Power may be false.', p !== d.power && `Printed Combat Power is ${d.power}.`].filter(Boolean);
   const facts = [d.token ? 'Summon' : null, d.cost !== null ? `Cost ${o.cost ?? d.cost}` : null, `Combat Power ${p}`, rankOf(p).name].filter(Boolean);
   e.innerHTML = `<div role="dialog" aria-modal="true" aria-label="${esc(d.name)}"><button class="flipper" data-act="turn" aria-label="Flip the card"><span class="face front">${cardHTML(id, { full: 1, p, muted: o.muted, cost: o.cost ?? d.cost })}</span>
-    <span class="face rear" style="--c:${d.color || NATURE[d.nature] || NONE}"><span class="rearTop"><b>${esc(d.name)}</b>${facts.map(f => `<i>${f}</i>`).join('')}</span>${d.jutsu ? `<span class="jn">${esc(d.jutsu)}</span>` : ''}${kw ? `<span class="kw">${kw}</span>` : ''}<span class="txt">${esc(textOf(id).replace(/^(On Reveal|Ongoing|When Destroyed|End of Turn|Transform|Activate|Move|Genjutsu): /, '').replace(/^./, c => c.toUpperCase()))}</span>${notes.map(n => `<span class="note">${n}</span>`).join('')}<span class="traits">${d.nature ? `<i>${symbol(d.nature)}${d.nature}</i>` : ''}${d.team ? `<i>${badge(d.team) || ICON.team}${esc(d.team)}</i>` : ''}</span><img src="img/${D.art[id]}" alt=""></span></button>
+    <span class="face rear" style="--c:${d.color || NATURE[d.nature] || NONE}"><span class="rearTop"><b>${esc(d.name)}</b>${facts.map(f => `<i>${f}</i>`).join('')}</span>${d.jutsu ? `<span class="jn">${esc(d.jutsu)}</span>` : ''}${kw ? `<span class="kw">${kw}</span>` : ''}<span class="txt">${esc(textOf(id).replace(/^(On Reveal|Ongoing|When Destroyed|When Discarded|End of Turn|Transform|Activate|Move|Genjutsu): /, '').replace(/^./, c => c.toUpperCase()))}</span>${notes.map(n => `<span class="note">${n}</span>`).join('')}<span class="traits">${d.nature ? `<i>${symbol(d.nature)}${d.nature}</i>` : ''}${d.team ? `<i>${badge(d.team) || ICON.team}${esc(d.team)}</i>` : ''}</span><img src="img/${D.art[id]}" alt=""></span></button>
     <div class="btns">${actions}<button class="btn" data-act="close">Close</button></div></div>`;
   e.hidden = false; e.classList.add('pop'); popCard = o.hand || null;
   const back = e.querySelector('.rear'), last = back.querySelector('.traits'); if (last.offsetTop + last.offsetHeight > back.clientHeight - 6) back.classList.add('tight');
@@ -126,7 +126,7 @@ function decksPage() {
 const groups = ['All', 'Destroy', 'Discard', 'Ongoing', 'On Reveal', 'Swarm', 'Weaken', 'Control', 'Ramp', 'Move'];
 const filters = () => `<div class="filters">${groups.map(g => `<button class="chip ${filter === g ? 'on' : ''}" data-filter="${g}">${g}</button>`).join('')}</div>`;
 const pool = () => D.cards.filter(c => filter === 'All' || c.style === filter).sort((a, b) => a.no - b.no);   // roster order
-const favArt = s => `<svg viewBox="0 0 64 64" aria-hidden="true">${STAGE_ART[s.id] || ''}</svg>`;
+const favArt = s => s.img ? `<img class="scene" src="img/${encodeURI(s.img)}" alt="" draggable="false">` : `<svg viewBox="0 0 64 64" aria-hidden="true">${STAGE_ART[s.id] || ''}</svg>`;   // an uploaded picture, or the drawn symbol
 function placeSheet() {
   const row = s => { const on = edit.places.includes(s.id); return `<button class="favPick ${on ? 'on' : ''}" data-fav="${s.id}" aria-pressed="${on}"><span class="fav" style="--a:${s.a};--b:${s.b}">${favArt(s)}</span><span><b>${s.name}</b>${s.text}</span></button>`; };
   const box = $('#sheet > div'), at = box && box.querySelector('.favPick') ? box.scrollTop : 0, act = document.activeElement && document.activeElement.dataset.fav;
@@ -156,9 +156,9 @@ const costIn = (v, u) => v.hand.find(c => c.u === u).cost, plays = () => staged.
 const energyLeft = v => v.energy - plays().reduce((a, p) => a + costIn(v, p.uid), 0);
 const locked = () => !!playing || st.sent || waiting || st.over;
 const planned = u => staged.find(p => p.uid === u);
-// my cards at location s as they'll be once my plan happens: moves first, then new cards. Might Guy keeps his old slot and books a new one.
+// my cards at location s as they'll be once my plan happens: moves first, then new cards. Might Guy keeps his old slot and books a new one, and so does Mu, who leaves a clone there.
 function plan(v, s) {
-  const out = v.stages[s].me.filter(c => { const p = planned(c.u); return !(p && p.mv); }).map(c => { const p = planned(c.u); return p && p.act ? { ...c, plan: p.s === undefined ? 'Activate' : 'Leaving' } : c; });
+  const out = v.stages[s].me.filter(c => { const p = planned(c.u); return !(p && p.mv && c.i !== 'mu'); }).map(c => { const p = planned(c.u); return p && p.mv ? { ...c, plan: 'Cloning' } : p && p.act ? { ...c, plan: p.s === undefined ? 'Activate' : 'Leaving' } : c; });
   for (const p of staged) if (p.mv && p.s === s) out.push({ ...v.stages.flatMap(t => t.me).find(c => c.u === p.uid), plan: 'Moving' });
   for (const p of plays()) if (p.s === s) out.push({ ...v.hand.find(c => c.u === p.uid), staged: 1 });
   for (const p of staged) if (p.act && p.s === s) out.push({ ...v.stages.flatMap(t => t.me).find(c => c.u === p.uid), plan: 'Arriving', up: 1 });
@@ -177,7 +177,7 @@ function battle() {
   const lanes = v.stages.map((s, k) => {
     const mine = lock ? s.me : plan(v, k), d = s.id && stage[s.id], opening = P && P.kind === 'stage' && k === v.turn - 1, tot = (n, m, c) => `<span class="tot ${c} ${(c === 'm' ? s.w > 0 : s.w < 0) ? 'win' : ''}">${n}${s.q ? `<small>${{ bridge: 'cards', bell: 'team', summit: 'best', trial: 'natures' }[s.id] ? `${m} ${{ bridge: m === 1 ? 'Card' : 'Cards', bell: 'in Team', summit: 'Best', trial: m === 1 ? 'Nature' : 'Natures' }[s.id]}` : 'Lowest Wins'}</small>` : ''}</span>`;
     return `<div class="lane ${opening ? 'lit' : ''} ${s.no && !lock ? 'barred' : ''}" data-lane="${k}"><div class="slots">${[2, 3, 0, 1].map(i => slot(s.foe[i], 0, s.fog)).join('')}</div>
-      <div class="mid">${tot(s.t[1], s.q && s.q[1], 'f')}${d ? `<button class="stage ${d.tier}" data-stage="${d.id}" style="--a:${d.a};--b:${d.b}"><svg viewBox="0 0 64 64" aria-hidden="true">${STAGE_ART[d.id]}</svg><b>${d.name}</b><span>${d.text}</span></button>` : `<div class="stage shut"><b>Hidden</b><span>Opens on turn ${k + 1}</span></div>`}${tot(s.t[0], s.q && s.q[0], 'm')}</div>
+      <div class="mid">${tot(s.t[1], s.q && s.q[1], 'f')}${d ? `<button class="stage ${d.tier}" data-stage="${d.id}" style="--a:${d.a};--b:${d.b}">${favArt(d)}<b>${d.name}</b><span>${d.text}</span></button>` : `<div class="stage shut"><b>Hidden</b><span>Opens on turn ${k + 1}</span></div>`}${tot(s.t[0], s.q && s.q[0], 'm')}</div>
       <div class="slots my">${[0, 1, 2, 3].map(i => slot(mine[i], 1)).join('')}</div></div>`;
   }).join('');
   const hand = v.hand.filter(c => lock || !staged.some(p => p.uid === c.u));

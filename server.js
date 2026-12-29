@@ -8,7 +8,7 @@ const app = express(), server = http.createServer(app), io = new Server(server);
 app.set('trust proxy', 1);   // Render sits in front of the app
 app.disable('x-powered-by');
 app.use(express.static(path.join(__dirname, 'public'), { setHeaders: r => r.setHeader('Cache-Control', 'no-cache') }));
-app.get('/api/data', (_, res) => res.json({ rules: D.RULES, ranks: D.RANKS, cards: D.CARDS, tokens: [...D.FORMS, ...D.TOKENS], stages: D.STAGES, decks: D.DECKS, art: D.art().cards, natures: Object.entries(D.NATURES).map(([name, color]) => ({ name, color, img: D.art().natures[name] || null })), teams: Object.entries(D.TEAMS).map(([name, t]) => ({ name, img: D.art().teams[name] || null, fit: t.fill ? 'fill' : t.wide ? 'wide' : '', cards: D.CARDS.filter(c => c.team === name).sort((a, b) => a.no - b.no).map(c => c.name) })), frames: D.FRAMES }));
+app.get('/api/data', (_, res) => res.json({ rules: D.RULES, ranks: D.RANKS, cards: D.CARDS, tokens: [...D.FORMS, ...D.TOKENS], stages: D.STAGES.map(s => ({ ...s, img: D.art().stages[s.id] })), decks: D.DECKS, art: D.art().cards, natures: Object.entries(D.NATURES).map(([name, color]) => ({ name, color, img: D.art().natures[name] || null })), teams: Object.entries(D.TEAMS).map(([name, t]) => ({ name, img: D.art().teams[name] || null, fit: t.fill ? 'fill' : t.wide ? 'wide' : '', cards: D.CARDS.filter(c => c.team === name).sort((a, b) => a.no - b.no).map(c => c.name) })), frames: D.FRAMES }));
 require('./src/accounts').mountAccounts(app);
 app.get('/healthz', (_, res) => res.send('ok'));
 

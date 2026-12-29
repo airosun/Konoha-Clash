@@ -45,7 +45,7 @@ const isOngoing = c => c.up && !c.muted && def(c).kw === 'ongoing';
 const isExtra = c => !!def(c).token, isTrap = c => !!def(c).trap;
 const costOf = (g, i, c) => def(c).cost;
 const where = (g, i, uid) => { for (const s of LANES) { const c = g.stages[s].side[i].find(x => x.uid === uid); if (c) return [s, c]; } return null; };
-const canMove = (g, c) => c.up && ((has(c, 'shisui') && !c.moved) || (has(c, 'minato') && c.moved !== g.turn));
+const canMove = (g, c) => c.up && ((has(c, 'shisui') && !c.moved) || (has(c, 'mu') && !c.moved) || (has(c, 'minato') && c.moved !== g.turn));
 const canAct = (g, c) => c.up && !c.muted && !c.acted && def(c).kw === 'activate' && c.turn < g.turn;
 // why player i can't play card c at stage s, or null
 function barred(g, s, i, c) {
@@ -61,12 +61,12 @@ function compute(g, viewer) {
   const pow = {}, tot = LANES.map(() => [0, 0]);
   const side = [0, 1].map(i => {
     const all = mine(g, i);
-    return { ongoing: all.filter(isOngoing).length, extra: all.filter(c => isExtra(c) && !isTrap(c)).length, tobirama: all.filter(c => has(c, 'tobirama')).length, hiashi: anyHas(g, i, 'hiashi') };
+    return { ongoing: all.filter(isOngoing).length, extra: all.filter(c => isExtra(c) && !isTrap(c)).length, tobirama: all.filter(c => has(c, 'tobirama')).length, hashirama: all.filter(c => has(c, 'hashirama')).length, hiashi: anyHas(g, i, 'hiashi') };
   });
   for (const s of LANES) for (const i of [0, 1]) {
     const cards = ups(g, s, i), foes = ups(g, s, 1 - i), I = side[i], team = {};
     for (const c of cards) { const d = def(c); if (d.team && !d.token) (team[d.team] = team[d.team] || new Set()).add(d.char); }
-    const neji = cards.filter(c => has(c, 'neji')), here = cards.filter(isOngoing).length;
+    const neji = cards.filter(c => has(c, 'neji')), here = cards.filter(isOngoing).length, asuma = cards.filter(c => has(c, 'asuma')).length;
     for (const c of cards) {
       const d = def(c), on = isOngoing(c); let v = d.power + c.mod;
       if (has(c, 'hanabi') && here > 1) v += 2;
@@ -76,7 +76,8 @@ function compute(g, viewer) {
       if (has(c, 'konohamaru')) v += I.extra;
       if (on) v += 2 * neji.filter(x => x !== c).length;
       if (d.power <= 2 && !d.trap) v += I.tobirama;
-      if (d.team && !d.token) v += TEAM_BONUS[Math.min(4, team[d.team].size)];
+      if (!d.trap) v += I.hashirama - (has(c, 'hashirama') ? 1 : 0);
+      if (d.team && !d.token) { const n = TEAM_BONUS[Math.min(4, team[d.team].size)]; v += n && n + asuma; }
       if (stageIs(g, s, 'leaf')) v += 1;
       if (stageIs(g, s, 'myoboku') && d.token) v += 2;
       if (stageIs(g, s, 'rain') && !(I.hiashi && on)) v -= 1;
@@ -142,6 +143,7 @@ function add(g, s, i, c, at) { if (room(g, s, i) <= 0) return false; c.up = true
 const otherRoom = (g, s, i) => LANES.filter(t => t !== s && room(g, t, i) > 0);
 const weakest = (g, cards) => { const { pow } = compute(g); return cards.slice().reverse().sort((a, b) => pow[a.uid] - pow[b.uid])[0]; };   // ties: the most recent card
 
+const strongest = (g, cards) => { const { pow } = compute(g); return cards.filter(c => !isTrap(c)).reverse().sort((a, b) => pow[b.uid] - pow[a.uid])[0]; };
 const J = id => byId[id].jutsu;
 function become(g, c, id, text) { const call = J(c.id); c.id = id; c.mask = null; step(g, text, [c], 'up', { id: 'transform', src: c.uid }, call); }
 // Move an in-play card. Returns false if there's no room.
@@ -150,6 +152,8 @@ function shift(g, s, i, c, t, text, fx, call) {
   side.splice(k, 1); g.stages[t].side[i].push(c);
   if (has(c, 'minato')) c.mod++;
   step(g, text, [c], 'move', fx, call);
+  if (has(c, 'mu')) { const x = mk(g, 'muclone'); x.mod = def(c).power + c.mod - def(x).power; if (add(g, s, i, x, k)) step(g, `${nm(c)} splits in two and leaves a Mu Clone behind.`, [x], 'up', { id: 'mu', src: c.uid }, call ? null : J('mu')); }
+  for (const x of ups(g, t, i)) if (x !== c && has(x, 'karin') && !isTrap(c)) { x.mod += 2; step(g, `${nm(x)} senses ${nm(c)} arriving: +2 Combat Power.`, [x], 'up', { id: 'karin', src: x.uid }, J('karin')); }
   if (has(c, 'lee')) become(g, c, 'lee2', 'Rock Lee opens the Gates and becomes Gates Open Lee!');
   return true;
 }
@@ -165,11 +169,12 @@ function destroy(g, s, i, c, by, fx) {
   if (by === 1 - i && sideHas(g, s, i, 'gaara')) return false;
   if (guarded(g, i, c)) { step(g, `Hiashi protects ${own(g, i, c)}.`, [c], 'block', { id: 'hiashi' }, J('hiashi')); return false; }
   if (has(c, 'shisui') && !c.sub && otherRoom(g, s, i).length) { c.sub = true; c.mod += 2; shift(g, s, i, c, pick(g, otherRoom(g, s, i)), `Substitution! ${own(g, i, c)} escapes with +2 Combat Power.`, { id: 'sub', src: c.uid }); return false; }
-  const live = id => has(c, id), zetsu = live('zetsu'), hidan = live('hidan');
+  const live = id => has(c, id), zetsu = live('zetsu'), hidan = live('hidan'), chiyo = live('chiyo');
   c.mask = null; side.splice(k, 1);
   step(g, `${own(g, i, c)} is destroyed.`, [], 'ko', { ...fx, ko: c.uid });
   if (!isTrap(c)) { const x = side.find(y => has(y, 'konan') && y.paper !== g.turn); if (x) { x.paper = g.turn; const p = mk(g, 'paper'); if (add(g, s, i, p, Math.min(k, side.length))) step(g, 'Konan’s Paper Clone takes its place.', [p], 'up', { id: 'konan', src: x.uid }, J('konan')); } }
   if (zetsu) { const o = otherRoom(g, s, i); if (o.length) { const t = pick(g, o), x = mk(g, 'zclone'); add(g, t, i, x); step(g, `A Zetsu Clone grows at ${sName(g, t)}.`, [x], 'up', { id: 'zetsu' }, J('zetsu')); } }
+  if (chiyo) { const o = ups(g, s, i).filter(x => !isTrap(x)); if (o.length) { o.forEach(x => { x.mod += 2; }); step(g, `Chiyo gives her life: ${g.p[i].name}’s other cards here get +2 Combat Power.`, o, 'up', { id: 'chiyo' }, J('chiyo')); } }
   if (hidan) { c.mod += 2; if (toHand(g, i, c)) { step(g, `Hidan can’t die. He returns to ${g.p[i].name}’s hand with +2 Combat Power.`, [], 'up', { id: 'hidan', o: i }, J('hidan')); return true; } }
   if (!isExtra(c)) g.p[i].fallen.push(def(c).form || c.id);
   return true;
@@ -178,6 +183,7 @@ function discard(g, i, c, fx) {
   const P = g.p[i], k = P.hand.indexOf(c); if (k < 0) return;
   P.hand.splice(k, 1); step(g, `${P.name} discards ${nm(c)}.`, [], 'ko', { ...fx, card: c.id });
   if (c.id === 'kimimaro') { c.id = 'kimimaro2'; P.hand.push(c); step(g, `Kimimaro returns to ${P.name}’s hand as Curse Mark Kimimaro!`, [], 'up', { id: 'kimimaro', o: i }, J('kimimaro')); }
+  else if (c.id === 'suigetsu' && LANES.some(s => room(g, s, i) > 0)) { const s = pick(g, LANES.filter(t => room(g, t, i) > 0)); c.turn = g.turn; c.seq = ++g.seq; add(g, s, i, c); step(g, `Suigetsu turns to water and joins ${sName(g, s)}.`, [c], 'up', { id: 'suigetsu', src: c.uid }, J('suigetsu')); }
   else P.pile.push(c);
   for (const x of mine(g, i)) if (has(x, 'kidomaru')) { x.mod += 2; step(g, `${nm(x)} gets +2 Combat Power from the discard.`, [x], 'up', { id: 'kidomaru', src: x.uid }, J('kidomaru')); }
 }
@@ -252,15 +258,36 @@ const REVEAL = {
   },
   obito(g, s, i, c) { for (const x of ups(g, s, i)) { if (x === c || isTrap(x)) continue; const o = otherRoom(g, s, i); if (!o.length) break; const t = pick(g, o); x.mod += 2; shift(g, s, i, x, t, `${nm(x)} goes to ${sName(g, t)} with +2 Combat Power.`, { id: 'obito', src: c.uid }); } },
 };
+Object.assign(REVEAL, {
+  nagato(g, s, i, c) {
+    const P = g.p[i], made = [];
+    for (let n = 0; n < 2; n++) { const o = otherRoom(g, s, i); if (!P.fallen.length || !o.length) break; const id = P.fallen.slice().sort((a, b) => byId[b].power - byId[a].power)[0], x = mk(g, id), t = pick(g, o); P.fallen.splice(P.fallen.indexOf(id), 1); x.turn = g.turn; x.seq = ++g.seq; add(g, t, i, x); made.push(x); }
+    if (made.length) step(g, `${nm(c)} brings back ${made.map(nm).join(' and ')}.`, made, 'up', { id: 'nagato', src: c.uid });
+  },
+  sakon(g, s, i, c) { const P = g.p[i]; if (P.hand.length) discard(g, i, pick(g, P.hand), { id: 'sakon', src: c.uid }); if (draw(g, i)) step(g, `${P.name} draws a card.`, [], 'up', { id: 'sakon', src: c.uid, o: i }); },
+  iruka(g, s, i, c) { if (draw(g, i)) step(g, `${g.p[i].name} draws a card.`, [c], 'up', { id: 'iruka', src: c.uid, o: i }); },
+  kakashim(g, s, i, c) {   // never sets off another Kakashi, so two of them can't loop
+    for (const x of ups(g, s, i).slice()) { if (x === c || x.muted || def(x).kw !== 'reveal' || def(x).char === 'kakashi' || !g.stages[s].side[i].includes(x)) continue; step(g, `${nm(c)} sets off ${nm(x)}’s Jutsu again.`, [x], 'up', { id: 'kakashim', src: c.uid }); act(g, s, i, x); }
+  },
+  sai(g, s, i, c) { const made = []; for (let n = 0; n < 2; n++) { const x = mk(g, 'inkbird'); if (add(g, s, i, x)) made.push(x); } if (made.length) step(g, `${nm(c)} draws ${made.length > 1 ? 'two Ink Birds' : 'an Ink Bird'} to life.`, made, 'up', { id: 'sai', src: c.uid }); },
+  narutos(g, s, i, c) { const made = []; while (room(g, s, i) > 0) { const x = mk(g, 'sclone'); add(g, s, i, x); made.push(x); } if (made.length) step(g, `${nm(c)} fills the location with Shadow Clones.`, made, 'up', { id: 'narutos', src: c.uid }); },
+  sasukem(g, s, i, c) { const x = strongest(g, ups(g, s, 1 - i)); if (x) weaken(g, s, 1 - i, [x], 4, { id: 'sasukem', src: c.uid }, i, () => `Black flames burn ${own(g, 1 - i, x)}: -4 Combat Power.`); },
+  kushina(g, s, i, c) {
+    const e = ups(g, s, 1 - i).filter(isOngoing), safe = e.filter(x => guarded(g, 1 - i, x)), hit = e.filter(x => !safe.includes(x));
+    if (safe.length) step(g, `Hiashi protects ${safe.map(nm).join(', ')}.`, safe, 'block', { id: 'hiashi' }, J('hiashi'));
+    if (hit.length) { hit.forEach(x => { x.muted = true; }); step(g, `${nm(c)} chains up ${hit.map(x => own(g, 1 - i, x)).join(', ')}: ${hit.length > 1 ? 'their Ongoing Jutsu are' : 'that Ongoing Jutsu is'} switched off.`, hit, 'down', { id: 'kushina', src: c.uid }); }
+  },
+  onoki(g, s, i, c) { const x = strongest(g, ups(g, s, 1 - i)); if (!x || sand(g, s, 1 - i)) return; destroy(g, s, 1 - i, x, i, { id: 'onoki', src: c.uid }); },
+});
 // run an On Reveal Jutsu, and say so when it had nothing to do
 function act(g, s, i, c) { const n = g.steps && g.steps.length; g.call = J(c.id); REVEAL[c.id](g, s, i, c); g.call = null; if (g.steps && g.steps.length === n) step(g, `${nm(c)}’s ${J(c.id)} has nothing to work on.`, [c], 'fizz', { id: 'fizz', src: c.uid }); }
 // Ongoing Jutsu are always on; this shows which cards one reaches as it arrives.
 function announce(g, s, i, c) {
   if (!g.steps) return;
   const here = ups(g, s, i).filter(x => x !== c), all = mine(g, i).filter(x => x !== c), P = g.p[i].name;
-  const to = { neji: here.filter(isOngoing), hinata: here, sasuke: ups(g, s, 1 - i), madara: all.filter(isOngoing), konohamaru: all.filter(x => isExtra(x) && !isTrap(x)), tobirama: all.filter(x => def(x).power <= 2 && !isTrap(x)), hiashi: [c, ...all.filter(isOngoing)], gaara: [c, ...here] }[c.id];
+  const to = { neji: here.filter(isOngoing), hinata: here, sasuke: ups(g, s, 1 - i), madara: all.filter(isOngoing), konohamaru: all.filter(x => isExtra(x) && !isTrap(x)), tobirama: all.filter(x => def(x).power <= 2 && !isTrap(x)), hiashi: [c, ...all.filter(isOngoing)], gaara: [c, ...here], hashirama: all.filter(x => !isTrap(x)), asuma: here.filter(x => def(x).team) }[c.id];
   const text = { neji: `${nm(c)} gives ${P}’s other Ongoing cards here +2 Combat Power.`, hinata: `${nm(c)} fights harder beside ${P}’s cards here.`, sasuke: `${nm(c)} gets stronger with every enemy here.`, madara: `${nm(c)} draws power from ${P}’s other Ongoing cards.`, konohamaru: `${nm(c)} gets stronger with ${P}’s Summons.`,
-    tobirama: `${nm(c)} gives ${P}’s small cards +1 Combat Power.`, hiashi: `${nm(c)} protects ${P}’s Ongoing cards.`, gaara: `${nm(c)} guards ${P}’s cards here.`, konan: `${nm(c)} will replace a destroyed card here with a Paper Clone.`, kidomaru: `${nm(c)} waits for ${P} to discard.`, hanabi: `${nm(c)} fights better beside another Ongoing card.` }[c.id];
+    tobirama: `${nm(c)} gives ${P}’s small cards +1 Combat Power.`, hiashi: `${nm(c)} protects ${P}’s Ongoing cards.`, gaara: `${nm(c)} guards ${P}’s cards here.`, konan: `${nm(c)} will replace a destroyed card here with a Paper Clone.`, kidomaru: `${nm(c)} waits for ${P} to discard.`, hashirama: `${nm(c)} gives ${P}’s other cards +1 Combat Power.`, asuma: `${nm(c)} makes ${P}’s team bonuses here stronger.`, zabuza: `${nm(c)} hides this place in mist. Enemy On Reveal Jutsu won’t happen here.`, karin: `${nm(c)} watches for ${P}’s cards moving here.`, hanabi: `${nm(c)} fights better beside another Ongoing card.` }[c.id];
   step(g, text, to && to.length ? to : [c], 'on', { id: c.id, src: c.uid }, J(c.id));
 }
 const MASKS = ['kimimaro', 'choji', 'gaara1', 'minato'];   // 4-Cost cards that do nothing visible when they flip
@@ -274,10 +301,11 @@ function flip(g, s, i, c) {
   else if (d.kw === 'reveal') {
     if (P.charge) { const n = P.charge; P.charge = 0; boost(g, i, [c], n, c, 'tenten', `Tenten’s weapons give ${nm(c)} +${n} Combat Power.`); }
     if (stageIs(g, s, 'mist')) step(g, `The mist hides everything. ${d.name}’s Jutsu doesn’t happen.`, [c], 'block', { id: 'mist', stage: s });
+    else if (sideHas(g, s, 1 - i, 'zabuza')) { const z = st.side[1 - i].find(x => has(x, 'zabuza')); step(g, `${nm(z)}’s mist hides everything. ${nm(c)}’s Jutsu doesn’t happen.`, [c], 'block', { id: 'zabuza', src: z.uid }, J('zabuza')); }
     else {
       const twice = stageIs(g, s, 'uchiha');
       for (let n = 0; n < (twice ? 2 : 1) && st.side[i].includes(c); n++) { if (n) step(g, `Uchiha Hideout: ${d.name}’s Jutsu happens again.`, [c], 'up', { id: 'uchiha', stage: s }); act(g, s, i, c); }
-      if (c.id !== 'kakashi') g.lastReveal = c.id;
+      if (d.char !== 'kakashi') g.lastReveal = c.id;
     }
   }
   if (d.cost === 6) for (const x of mine(g, i)) if (has(x, 'gaara1')) become(g, x, 'gaara2', 'The One-Tail awakens! Gaara becomes One-Tail Shukaku.');
@@ -317,7 +345,8 @@ function check(g, i, plays) {
   for (const pl of plays) if (pl.mv) {   // moves happen before anything is played
     const w = where(g, i, pl.uid); if (!w || !canMove(g, w[1]) || !LANES.includes(pl.s) || pl.s === w[0]) return bad;
     if (used[pl.s] >= RULES.slots) return 'Your side of that location is full.';
-    used[w[0]]--; used[pl.s]++;
+    if (w[1].id !== 'mu') used[w[0]]--;   // his clone takes the slot he leaves
+    used[pl.s]++;
   }
   for (const pl of plays) if (!pl.mv) {
     if (pl.act) {
@@ -349,6 +378,8 @@ function reveal(g, plays) {
     g.who = i;
     if (has(c, 'sasori')) { const e = ups(g, s, 1 - i).filter(x => !isTrap(x)); if (e.length) { g.call = J('sasori'); weaken(g, s, 1 - i, [pick(g, e)], 1, { id: 'sasori', src: c.uid }, i); g.call = null; } }
     if (has(c, 'shino')) { const x = mk(g, 'insect'); if (add(g, s, i, x)) step(g, `${nm(c)} releases an Insect.`, [x], 'up', { id: 'shino', src: c.uid }, J('shino')); }
+    if (has(c, 'mei') && ups(g, s, 1 - i).some(x => !isTrap(x))) { g.call = J('mei'); weaken(g, s, 1 - i, ups(g, s, 1 - i), 1, { id: 'mei', src: c.uid }, i, () => `${nm(c)}’s acid mist burns enemy cards here: -1 Combat Power.`); g.call = null; }
+    if (has(c, 'darui') && g.p[i].energy > 0) { c.mod += 2; step(g, `${nm(c)} charges up with spare Chakra: +2 Combat Power.`, [c], 'up', { id: 'darui', src: c.uid }, J('darui')); }
     if (has(c, 'choji') && g.p[i].energy > 0) become(g, c, 'choji2', 'Choji uses his spare Chakra and becomes Butterfly Choji!');
   }
   g.who = -1;

@@ -44,6 +44,8 @@ const FX = {
   yugito: ['flame', '#7fc4ff', 'hand'], bee: ['bolt', '#ffe05a', 'hand'], choji: ['wing', '#8fd8ff', 'aura'], raikage: ['bolt', '#ffe05a', 'quake'], narutok: ['flame', '#ffc83d', 'shoot'],
   // Move
   sub: ['log', '#c99a5a', 'aura'], move: ['wind', '#ffffff', 'aura'], haku: ['crystal', '#b8ecff', 'shoot'], guy: ['flame', '#6df07a', 'aura'], obito: ['swirl', '#c9a6ff', 'pull'], minato: ['kunai', '#ffe05a', 'slash'], shisui: ['wind', '#ff9a7a', 'aura'], lee: ['fist', '#7be07a', 'aura'], gaara1: ['sand', '#e8c88a', 'aura'],
+  // second set
+  chiyo: ['heart', '#ffe9a8', 'aura'], nagato: ['ring', '#c9a6ff', 'beam'], sakon: ['card', '#c78bff', 'hand'], suigetsu: ['wave', '#9adcff', 'drop'], asuma: ['wind', '#b8f0a8', 'shoot'], hashirama: ['tree', '#9ad06a', 'shoot'], iruka: ['page', '#ffe0a0', 'hand'], kakashim: ['tomoe', '#8fc4ff', 'aura'], sai: ['feather', '#ffffff', 'drop'], narutos: ['smoke', '#ffffff', 'drop'], sasukem: ['flame', '#b48aff', 'shoot'], mei: ['smoke', '#ffb0a0', 'aura'], zabuza: ['smoke', '#dfeaf0', 'aura'], kushina: ['hex', '#ffd84a', 'shoot'], darui: ['bolt', '#c9a6ff', 'aura'], onoki: ['box', '#ffffff', 'beam'], karin: ['eye', '#ff9ab0', 'aura'], mu: ['smoke', '#e8e0cc', 'aura'],
   // shared and locations
   transform: ['star', '#ffd84a', 'beam'], gain: ['star', '#8ee07a', 'aura'], fizz: ['smoke', '#a89a88', 'aura'], crush: ['cross', '#ffb45c', 'aura'], uchiha: ['fan', '#ff6a5a', 'aura'], mist: ['smoke', '#dfeaf0', 'aura'], valley: ['wave', '#7fd0e0', 'drop'],
   training: ['fist', '#ffd23d', 'hand'], office: ['card', '#ffb05a', 'hand'], forest: ['snake', '#9ad06a', 'drop'], orochi: ['snake', '#c78bff', 'beam'],

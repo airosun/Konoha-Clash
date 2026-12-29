@@ -6,16 +6,17 @@ const RULES = { places: 3, deckSize: 12, openingHand: 3, handLimit: 7, slots: 4,
 const RANKS = [{ id: 'kage', name: 'Kage', min: 10 }, { id: 'jonin', name: 'Jonin', min: 7 }, { id: 'chunin', name: 'Chunin', min: 4 }, { id: 'genin', name: 'Genin', min: 2 }, { id: 'academy', name: 'Academy Student', min: -99 }];
 // Chakra natures and their card colours. To add one: add a line here, then upload its symbol to public/img under the same name (yin.png for Yin).
 const NATURES = { Fire: '#c2452b', Wind: '#34794d', Lightning: '#8c6810', Earth: '#8a6238', Water: '#2f6fae' };
-// Team symbols: the picture in public/img for each team, without its ending. fill = the picture is already round, so it fills the badge. wide = a wide picture that needs less space around it.
+// Team symbols: the picture in public/img for each team, without its ending. fill = the picture is already round, so it fills the badge. wide = a wide picture that needs less space around it. also = another file name that wins if it's there.
 const TEAMS = {
   'Team 7': { art: 'team-7' }, 'Team 8': { art: 'team-8' }, 'Team 10': { art: 'team-10' }, 'Team Guy': { art: 'team-guy' },
   Hyuga: { art: 'Byakugan', fill: 1 }, Uchiha: { art: 'Uchiha' }, Hokage: { art: 'Konohagakure' }, Sannin: { art: 'sannin' },
   'Sand Siblings': { art: 'Sunagakure' }, 'Sound Five': { art: 'Sound Five', fill: 1 }, Cloud: { art: 'Kumogakure', wide: 1 },
+  Mist: { art: 'team-mist', also: 'Kirigakure' }, Stone: { art: 'team-stone', also: 'Iwagakure' }, Taka: { art: 'team-taka', also: 'Taka' },
   'Itachi and Kisame': { art: 'Akatsuki', wide: 1 }, 'Hidan and Kakuzu': { art: 'Akatsuki', wide: 1 }, 'Sasori and Deidara': { art: 'Akatsuki', wide: 1 }, 'Pain and Konan': { art: 'Akatsuki', wide: 1 },
 };
 const TEAM_BONUS = [0, 0, 1, 2, 2];   // by number of different teammates at one location
 
-// kw: reveal | ongoing | activate | end | destroyed | transform | genjutsu | move | null
+// kw: reveal | ongoing | activate | end | destroyed | discarded | transform | genjutsu | move | null
 const C = (id, name, style, cost, power, nature, team, kw, text, extra) => ({ id, name, char: id, style, cost, power, nature, team, kw, text, ...extra });
 const CARDS = [
   C('zetsu', 'White Zetsu', 'Destroy', 1, 1, 'Earth', null, 'destroyed', 'When Destroyed: add a 2-Combat Power Zetsu Clone to another location.'),
@@ -80,6 +81,26 @@ const CARDS = [
   C('minato', 'Minato', 'Move', 4, 5, 'Lightning', 'Hokage', 'move', 'Move: you can move this once each turn. When it moves, it gets +1 Combat Power.'),
   C('guy', 'Might Guy', 'Move', 5, 7, null, 'Team Guy', 'activate', 'Activate: move to another location and get +4 Combat Power.'),
   C('obito', 'Obito', 'Move', 5, 6, 'Fire', 'Uchiha', 'reveal', 'On Reveal: move your other cards here to other locations with room and give each +2 Combat Power.'),
+
+  // second set
+  C('chiyo', 'Chiyo', 'Destroy', 2, 1, null, null, 'destroyed', 'When Destroyed: your other cards here get +2 Combat Power.'),
+  C('nagato', 'Nagato', 'Destroy', 5, 3, 'Wind', 'Pain and Konan', 'reveal', 'On Reveal: bring your two strongest destroyed cards back at other locations.'),
+  C('sakon', 'Sakon and Ukon', 'Discard', 1, 1, null, 'Sound Five', 'reveal', 'On Reveal: discard a random card from your hand, then draw a card.', { short: 'Sakon, Ukon' }),
+  C('suigetsu', 'Suigetsu', 'Discard', 3, 3, 'Water', 'Taka', 'discarded', 'When Discarded: join a random location with room.'),
+  C('asuma', 'Asuma', 'Ongoing', 3, 3, 'Wind', 'Team 10', 'ongoing', 'Ongoing: your cards here with a team bonus get +1 more Combat Power.'),
+  C('hashirama', 'Hashirama', 'Ongoing', 5, 5, 'Earth', 'Hokage', 'ongoing', 'Ongoing: your other cards in play have +1 Combat Power.'),
+  C('iruka', 'Iruka', 'On Reveal', 2, 3, 'Fire', null, 'reveal', 'On Reveal: draw a card.'),
+  C('kakashim', 'Kakashi (Mangekyo)', 'On Reveal', 6, 7, 'Lightning', 'Team 7', 'reveal', 'On Reveal: the On Reveal Jutsu of your other cards here happen again, except another Kakashi’s.', { char: 'kakashi', short: 'Kakashi MS' }),
+  C('sai', 'Sai', 'Swarm', 3, 3, 'Earth', 'Team 7', 'reveal', 'On Reveal: add two 2-Combat Power Ink Birds here.'),
+  C('narutos', 'Naruto (Shippuden)', 'Swarm', 4, 4, 'Wind', 'Team 7', 'reveal', 'On Reveal: fill your side here with 1-Combat Power Shadow Clones.', { char: 'naruto', short: 'Naruto SP' }),
+  C('sasukem', 'Sasuke (Mangekyo)', 'Weaken', 4, 3, 'Fire', 'Taka', 'reveal', 'On Reveal: the strongest enemy card here gets -4 Combat Power.', { char: 'sasuke', short: 'Sasuke MS' }),
+  C('mei', 'Mei Terumi', 'Weaken', 5, 5, 'Water', 'Mist', 'end', 'End of Turn: enemy cards here get -1 Combat Power.', { short: 'Mei' }),
+  C('zabuza', 'Zabuza', 'Control', 3, 3, 'Water', 'Mist', 'ongoing', 'Ongoing: your opponent’s On Reveal Jutsu don’t happen here.'),
+  C('kushina', 'Kushina', 'Control', 4, 4, null, null, 'reveal', 'On Reveal: switch off all enemy Ongoing Jutsu here.'),
+  C('darui', 'Darui', 'Ramp', 3, 3, 'Lightning', 'Cloud', 'end', 'End of Turn: if you have unspent Chakra, this gets +2 Combat Power.'),
+  C('onoki', 'Onoki', 'Ramp', 6, 6, 'Earth', 'Stone', 'reveal', 'On Reveal: destroy the strongest enemy card here.'),
+  C('karin', 'Karin', 'Move', 2, 2, null, 'Taka', 'ongoing', 'Ongoing: whenever another of your cards moves here, this gets +2 Combat Power.'),
+  C('mu', 'Mu', 'Move', 3, 3, 'Earth', 'Stone', 'move', 'Move: you can move this once. When this moves, it leaves a Mu Clone behind with the same Combat Power.'),
 ];
 
 // The name of each card's Jutsu, shown on the card and called out when it's used. Rename them here.
@@ -92,12 +113,15 @@ const JUTSU = {
   shizune: 'Poison Fog', kurenai: 'Demonic Illusion: Tree Binding Death', sasori: 'Iron Sand Drizzle', itachi: 'Tsukuyomi', kisame: 'Samehada', hanzo: 'Salamander’s Poison Mist',
   ino: 'Mind Transfer Jutsu', shikamaru: 'Shadow Possession Jutsu', yamato: 'Wood Locking Wall', temari: 'Wind Scythe Jutsu', gaara: 'Shield of Sand', danzo: 'Cursed Tongue Eradication Seal',
   yugito: 'Two-Tails Chakra Cloak', bee: 'Eight-Tails Chakra Cloak', choji: 'Butterfly Mode', gaara1: 'Feigned Sleep Jutsu', narutok: 'Nine-Tails Chakra Transfer',
+  chiyo: 'One’s Own Life Reincarnation', nagato: 'Samsara of Heavenly Life', sakon: 'Parasite Demon Demolition', suigetsu: 'Hydrification Jutsu', asuma: 'Flying Swallow', hashirama: 'Deep Forest Emergence',
+  iruka: 'Academy Lesson', kakashim: 'Kamui Raikiri', sai: 'Super Beast Imitating Drawing', narutos: 'Shadow Clone Barrage', sasukem: 'Amaterasu', mei: 'Boil Release: Skilled Mist',
+  zabuza: 'Hidden Mist Jutsu', kushina: 'Adamantine Sealing Chains', darui: 'Black Lightning', onoki: 'Particle Style: Atomic Dismantling', karin: 'Mind’s Eye of the Kagura', mu: 'Fission Jutsu',
   shisui: 'Body Flicker Jutsu', lee: 'Eight Inner Gates', haku: 'Crystal Ice Mirrors', minato: 'Flying Raijin Jutsu', guy: 'Daytime Tiger', obito: 'Kamui',
 };
 for (const c of CARDS) c.jutsu = JUTSU[c.id] || null;
 
 // Roster order, the same as in Shinobi Showdown. Hiashi and Hanabi are new, so they follow Neji.
-const ROSTER = `naruto1 narutok sasuke sakura kakashi yamato hinata neji hiashi hanabi lee tenten guy kiba shino shikamaru choji ino kurenai gaara1 gaara temari kankuro orochimaru kabuto jirobo kidomaru tayuya kimimaro haku danzo zetsu kisame itachi deidara hidan kakuzu sasori konan pain tobirama hiruzen minato tsunade jiraiya raikage bee obito madara yugito hanzo konohamaru shisui shizune`.split(' ');
+const ROSTER = `naruto1 narutos narutok sasuke sasukem sakura kakashi kakashim sai yamato hinata neji hiashi hanabi lee tenten guy kiba shino shikamaru choji ino kurenai asuma gaara1 gaara temari kankuro chiyo orochimaru kabuto jirobo kidomaru sakon tayuya kimimaro zabuza haku danzo zetsu kisame itachi deidara hidan kakuzu sasori konan nagato pain suigetsu karin hashirama tobirama hiruzen minato tsunade jiraiya raikage bee darui mei onoki mu obito madara yugito hanzo iruka konohamaru kushina shisui shizune`.split(' ');
 for (const c of CARDS) c.no = ROSTER.indexOf(c.id) + 1;
 
 // Transformed versions. They keep their team and nature and don't count as Summons.
@@ -107,6 +131,7 @@ const FORMS = [F('kimimaro2', 'kimimaro', 'Curse Mark Kimimaro', 9, 'Kimimaro CM
 const T = (id, name, power, nature, extra) => ({ id, name, char: id, cost: null, power, nature, team: null, kw: null, text: '', token: true, ...extra });
 const TOKENS = [
   T('zclone', 'Zetsu Clone', 2, 'Earth'), T('paper', 'Paper Clone', 2, 'Wind'), T('toad', 'Toad', 4, 'Fire'), T('sclone', 'Shadow Clone', 1, 'Wind', { short: 'Clone' }), T('insect', 'Insect', 1, null), T('akamaru', 'Akamaru', 3, 'Earth'),
+  T('inkbird', 'Ink Bird', 2, 'Earth'), T('muclone', 'Mu Clone', 3, 'Earth'),
   T('crow', 'Crow', 2, null, { cost: 1 }), T('blackant', 'Black Ant', 2, null, { cost: 1 }), T('wall', 'Wood Wall', 0, null, { trap: true, color: '#8a5a24' }), T('snake', 'Giant Snake', 3, null, { short: 'Snake' }),
 ];
 
@@ -133,7 +158,7 @@ const STAGES = [
   S('trial', 'Mount Myoboku Trial', 'mission', 'Mission: have the most different Chakra Natures here.', '#8aa040', '#4a5a2a'),
 ];
 
-const by = (...s) => CARDS.filter(c => s.includes(c.style)).map(c => c.id);
+const by = (...s) => CARDS.slice(0, 54).filter(c => s.includes(c.style)).map(c => c.id);   // the first five decks use the first set
 // places = the deck's 3 preferred locations
 const DECKS = [
   { id: 'destroy', name: 'Eternal Sacrifice', style: 'Destroy and Swarm', plan: 'Make cheap clones and insects, then destroy them for value and finish with Pain.', face: 'pain', places: ['orochi', 'myoboku', 'bridge'], cards: by('Destroy', 'Swarm') },
@@ -141,6 +166,9 @@ const DECKS = [
   { id: 'ongoing', name: 'Eyes of the Clan', style: 'Ongoing and Move', plan: 'Stack Ongoing bonuses, then move Lee, Minato and Guy where they’re needed.', face: 'madara', places: ['hyuga', 'mist', 'leaf'], cards: by('Ongoing', 'Move') },
   { id: 'weaken', name: 'Shadow and Poison', style: 'Weaken and Control', plan: 'Shrink the enemy cards, hide your real strength and lock the location down.', face: 'itachi', places: ['rain', 'forest', 'kamui'], cards: by('Weaken', 'Control') },
   { id: 'reveal', name: 'Will of Fire', style: 'On Reveal and Swarm', plan: 'Chain On Reveal Jutsu, copy the best one with Kakashi and count your natures with Hiruzen.', face: 'kakashi', places: ['uchiha', 'office', 'trial'], cards: [...by('On Reveal'), 'naruto1', 'kabuto', 'kiba', 'kisame', 'yugito', 'temari'] },
+  { id: 'rebirth', name: 'Forbidden Rebirth', style: 'Destroy and Discard', plan: 'Throw cards away and tear them down, then bring the best ones back with Nagato and Orochimaru.', face: 'nagato', places: ['orochi', 'valley', 'summit'], cards: ['sakon', 'zetsu', 'chiyo', 'kabuto', 'hidan', 'konan', 'suigetsu', 'kakuzu', 'tayuya', 'jirobo', 'nagato', 'orochimaru'] },
+  { id: 'squad', name: 'Leaf Squad', style: 'Swarm and On Reveal', plan: 'Fill the board with clones and teammates, then lift them all with Asuma and Hashirama.', face: 'narutos', places: ['leaf', 'myoboku', 'bell'], cards: ['konohamaru', 'naruto1', 'hinata', 'iruka', 'shikamaru', 'asuma', 'sai', 'sakura', 'narutos', 'tobirama', 'hashirama', 'kakashim'] },
+  { id: 'alliance', name: 'Shinobi Alliance', style: 'Control, Weaken and Move', plan: 'Shut down enemy Jutsu, wear their cards down and let Onoki finish the strongest one.', face: 'mei', places: ['chunin', 'kamui', 'bridge'], cards: ['shizune', 'shisui', 'haku', 'karin', 'yugito', 'zabuza', 'mu', 'darui', 'kushina', 'sasukem', 'mei', 'onoki'] },
 ];
 
 // Art: drop a png, webp or jpg in public/img named after the card (hiashi.png, shadow-clone.png). Capitals, spaces and dashes don't matter.
@@ -151,8 +179,9 @@ function art() {
   for (const f of require('fs').readdirSync(require('path').join(__dirname, '../public/img'))) { const m = f.match(/^(.+)\.(png|webp|jpe?g|svg)$/i); if (!m) continue; const k = key(m[1]); if (!files[k] || rank(f) > rank(files[k])) files[k] = f; }
   for (const c of [...CARDS, ...FORMS, ...TOKENS]) { const o = [files[key(c.name)], files[c.id]].filter(Boolean).sort((a, b) => rank(b) - rank(a)); out[c.id] = o[0] || 'missing.svg'; }
   const natures = {}; for (const n of Object.keys(NATURES)) if (files[key(n)]) natures[n] = files[key(n)];
-  const teams = {}; for (const [n, t] of Object.entries(TEAMS)) if (files[key(t.art)]) teams[n] = files[key(t.art)];
-  return { cards: out, natures, teams };
+  const teams = {}; for (const [n, t] of Object.entries(TEAMS)) { const f = files[key(t.also || '')] || files[key(t.art)]; if (f) teams[n] = f; }
+  const stages = {}; for (const s of STAGES) if (files[key(s.name)]) stages[s.id] = files[key(s.name)];   // a picture named after the location replaces the drawn symbol
+  return { cards: out, natures, teams, stages };
 }
 
 // How each picture sits on its card, set in the framing studio. s = small card, f = full card.
