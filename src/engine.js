@@ -257,7 +257,7 @@ function announce(g, s, i, c) {
   if (!g.steps) return;
   const here = ups(g, s, i).filter(x => x !== c), all = mine(g, i).filter(x => x !== c), P = g.p[i].name;
   const to = { neji: here.filter(isOngoing), hinata: here, sasuke: ups(g, s, 1 - i), madara: all.filter(isOngoing), konohamaru: all.filter(x => isExtra(x) && !isTrap(x)), tobirama: all.filter(x => def(x).power <= 2 && !isTrap(x)), hiashi: [c, ...all.filter(isOngoing)], gaara: [c, ...here] }[c.id];
-  const text = { neji: `${nm(c)} gives ${P}’s other Ongoing cards here +2 Combat Power.`, hinata: `${nm(c)} fights harder beside ${P}’s cards here.`, sasuke: `${nm(c)} gets stronger with every enemy here.`, madara: `${nm(c)} draws power from ${P}’s other Ongoing cards.`, konohamaru: `${nm(c)} gets stronger with ${P}’s Extra Cards.`,
+  const text = { neji: `${nm(c)} gives ${P}’s other Ongoing cards here +2 Combat Power.`, hinata: `${nm(c)} fights harder beside ${P}’s cards here.`, sasuke: `${nm(c)} gets stronger with every enemy here.`, madara: `${nm(c)} draws power from ${P}’s other Ongoing cards.`, konohamaru: `${nm(c)} gets stronger with ${P}’s Summons.`,
     tobirama: `${nm(c)} gives ${P}’s small cards +1 Combat Power.`, hiashi: `${nm(c)} protects ${P}’s Ongoing cards.`, gaara: `${nm(c)} guards ${P}’s cards here.`, konan: `${nm(c)} will replace a destroyed card here with a Paper Clone.`, kidomaru: `${nm(c)} waits for ${P} to discard.`, hanabi: `${nm(c)} fights better beside another Ongoing card.` }[c.id];
   step(g, text, to && to.length ? to : [c], 'on', { id: c.id, src: c.uid }, J(c.id));
 }

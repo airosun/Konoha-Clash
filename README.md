@@ -11,7 +11,7 @@ The game that used to live in this repo, Shinobi Showdown, is on the `shinobi-sh
 
 | File | What it holds |
 | --- | --- |
-| `src/cards.js` | Every card, transformed form, extra card, location, starter bingo book and match setting. Change numbers here. |
+| `src/cards.js` | Every card, transformed form, Summon, location, starter bingo book and match setting. Change numbers here. |
 | `src/cards.js`, `JUTSU` | The name of each card's Jutsu. |
 | `src/engine.js` | The rules. New Jutsu go in `REVEAL`, `compute`, `destroy`, `activate` or the end of `reveal`. |
 | `src/ai.js` | The CPU opponent. |
@@ -27,7 +27,7 @@ The game that used to live in this repo, Shinobi Showdown, is on the `shinobi-sh
 - Whoever is winning flips first: more locations, then total Combat Power, then a coin flip.
 - Moves happen before any card flips. A moved card can go to a location where cards can't be played.
 - Kakuzu and Deidara destroy your weakest other card. Ties go to the most recent one.
-- Haku moves the last card you played at another location. Extra cards don't count.
+- Haku moves the last card you played at another location. Summons don't count.
 - Kakashi copies the last On Reveal Jutsu used by anyone except another Kakashi.
 - Shisui's Substitution means he wasn't destroyed, so Kakuzu and Deidara get nothing from it.
 - Kimimaro transforms the first time he's discarded. After that he can be discarded for good.

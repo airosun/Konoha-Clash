@@ -1,4 +1,4 @@
-// Every card, Extra Card, location and starter Bingo Book. Edit numbers and text here; behaviour lives in engine.js.
+// Every card, Summon, location and starter Bingo Book. Edit numbers and text here; behaviour lives in engine.js.
 'use strict';
 
 const RULES = { deckSize: 12, openingHand: 3, handLimit: 7, slots: 4, turns: 6, turnSeconds: 0 /* 0 = no turn timer */ };
@@ -46,7 +46,7 @@ const CARDS = [
   C('hiruzen', 'Hiruzen', 'On Reveal', 5, 4, 'Fire', 'Hokage', 'reveal', 'On Reveal: +2 Combat Power for each different Chakra Nature among your cards in play.'),
   C('tsunade', 'Tsunade', 'On Reveal', 6, 9, null, 'Sannin', 'reveal', 'On Reveal: restore your weakened cards to their printed Combat Power, then your other cards here get +1 Combat Power.'),
 
-  C('konohamaru', 'Konohamaru', 'Swarm', 1, 1, 'Fire', null, 'ongoing', 'Ongoing: +1 Combat Power for each Extra Card you have in play.'),
+  C('konohamaru', 'Konohamaru', 'Swarm', 1, 1, 'Fire', null, 'ongoing', 'Ongoing: +1 Combat Power for each Summon you have in play.'),
   C('naruto1', 'Naruto (Part 1)', 'Swarm', 2, 1, 'Wind', 'Team 7', 'reveal', 'On Reveal: add a 1-Combat Power Shadow Clone to each other location.', { char: 'naruto', short: 'Naruto P1' }),
   C('shino', 'Shino', 'Swarm', 2, 1, null, 'Team 8', 'end', 'End of Turn: add a 1-Combat Power Insect here if there’s room.'),
   C('kiba', 'Kiba', 'Swarm', 3, 3, 'Earth', 'Team 8', 'reveal', 'On Reveal: add Akamaru here with the same Combat Power as Kiba.'),
@@ -100,10 +100,10 @@ for (const c of CARDS) c.jutsu = JUTSU[c.id] || null;
 const ROSTER = `naruto1 narutok sasuke sakura kakashi yamato hinata neji hiashi hanabi lee tenten guy kiba shino shikamaru choji ino kurenai gaara1 gaara temari kankuro orochimaru kabuto jirobo kidomaru tayuya kimimaro haku danzo zetsu kisame itachi deidara hidan kakuzu sasori konan pain tobirama hiruzen minato tsunade jiraiya raikage bee obito madara yugito hanzo konohamaru shisui shizune`.split(' ');
 for (const c of CARDS) c.no = ROSTER.indexOf(c.id) + 1;
 
-// Transformed versions. They keep their team and nature and don't count as Extra Cards.
+// Transformed versions. They keep their team and nature and don't count as Summons.
 const F = (id, from, name, power, short) => { const b = CARDS.find(c => c.id === from); return { ...b, id, name, short, power, kw: null, jutsu: null, text: '', form: from }; };
 const FORMS = [F('kimimaro2', 'kimimaro', 'Curse Mark Kimimaro', 9, 'Kimimaro CM'), F('choji2', 'choji', 'Butterfly Choji', 8, 'Choji BM'), F('gaara2', 'gaara1', 'One-Tail Shukaku', 10, 'Shukaku'), F('lee2', 'lee', 'Gates Open Lee', 6, 'Lee GO')];
-// Extra Cards: they can't go in a Bingo Book. trap = sits on the enemy side and never counts as that player's own card.
+// Summons: they can't go in a Bingo Book. trap = sits on the enemy side and never counts as that player's own card.
 const T = (id, name, power, nature, extra) => ({ id, name, char: id, cost: null, power, nature, team: null, kw: null, text: '', token: true, ...extra });
 const TOKENS = [
   T('zclone', 'Zetsu Clone', 2, 'Earth'), T('paper', 'Paper Clone', 2, 'Wind'), T('toad', 'Toad', 4, 'Fire'), T('sclone', 'Shadow Clone', 1, 'Wind', { short: 'Clone' }), T('insect', 'Insect', 1, null), T('akamaru', 'Akamaru', 3, 'Earth'),
@@ -113,7 +113,7 @@ const TOKENS = [
 const S = (id, name, tier, text, a, b) => ({ id, name, tier, text, a, b });
 const STAGES = [
   S('leaf', 'Hidden Leaf Village', 'place', 'Cards here have +1 Combat Power.', '#5c9a45', '#2f5a34'),
-  S('myoboku', 'Mount Myoboku', 'place', 'Extra Cards here have +2 Combat Power.', '#7aa83a', '#3a6b5b'),
+  S('myoboku', 'Mount Myoboku', 'place', 'Summons here have +2 Combat Power.', '#7aa83a', '#3a6b5b'),
   S('rain', 'Hidden Rain Village', 'place', 'Cards here have -1 Combat Power.', '#5d7488', '#2b3a4c'),
   S('valley', 'Valley of the End', 'place', 'The first card each player plays here is destroyed.', '#3f8a94', '#29475c'),
   S('uchiha', 'Uchiha Hideout', 'place', 'On Reveal Jutsu happen twice here.', '#a8382f', '#3e1a24'),
