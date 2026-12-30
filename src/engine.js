@@ -325,6 +325,7 @@ Object.assign(REVEAL, {
   ao(g, s, i, c) { const n = g.p[1 - i].hand.length; if (n) boost(g, i, [c], n, c, 'ao', `${nm(c)} counts ${n} card${n > 1 ? 's' : ''} in ${g.p[1 - i].name}’s hand: +${n} Combat Power.`); },
   sakuras(g, s, i, c) { boost(g, i, mine(g, i).filter(x => x !== c && def(x).kw === 'reveal'), 2, c, 'sakuras', `${nm(c)} heals ${g.p[i].name}’s other On Reveal cards: +2 Combat Power.`); },
   konana(g, s, i, c) { const made = []; for (const t of LANES) { const x = mk(g, 'paper'); if (add(g, t, i, x)) made.push(x); } if (made.length) step(g, `${nm(c)} scatters Paper Clones everywhere.`, made, 'up', { id: 'konana', src: c.uid }); },
+  sasorip(g, s, i, c) { const x = mk(g, 'kazekage3'); if (add(g, s, i, x)) step(g, `${nm(c)} brings out the Third Kazekage puppet.`, [x], 'up', { id: 'sasorip', src: c.uid }); },
   shinos(g, s, i, c) { const x = mk(g, 'parasite'); if (add(g, s, 1 - i, x)) step(g, `A Parasite latches on to ${g.p[1 - i].name}’s side: -2 Combat Power.`, [x], 'down', { id: 'shinos', src: c.uid }); },
   kisamef(g, s, i, c) { const n = mine(g, 1 - i).filter(x => !isTrap(x) && x.mod < 0).length; if (n) boost(g, i, [c], 2 * n, c, 'kisamef', `${nm(c)} drinks in the stolen Chakra of ${n} weakened card${n > 1 ? 's' : ''}: +${2 * n} Combat Power.`); },
   shikamarus(g, s, i, c) { if (g.turn >= g.last) return; g.p[1 - i].bonus--; step(g, `${nm(c)} pins ${g.p[1 - i].name} down: 1 less Chakra next turn.`, [c], 'up', { id: 'shikamarus', src: c.uid }); },
@@ -435,7 +436,6 @@ function reveal(g, plays) {
     if (has(c, 'mei') && ups(g, s, 1 - i).some(x => !isTrap(x))) { g.call = J('mei'); weaken(g, s, 1 - i, ups(g, s, 1 - i), 1, { id: 'mei', src: c.uid }, i, () => `${nm(c)}’s acid mist burns enemy cards here: -1 Combat Power.`); g.call = null; }
     if (has(c, 'darui') && g.p[i].energy > 0) { c.mod += 2; step(g, `${nm(c)} charges up with spare Chakra: +2 Combat Power.`, [c], 'up', { id: 'darui', src: c.uid }, J('darui')); }
     if (has(c, 'jugo') && g.p[i].hand.length) { g.call = J('jugo'); discard(g, i, pick(g, g.p[i].hand), { id: 'jugo', src: c.uid }); g.call = null; if (c.up && ups(g, s, i).includes(c)) boost(g, i, [c], 3, c, 'jugo', `${nm(c)} loses control: +3 Combat Power.`); }
-    if (has(c, 'sasorip') && g.turn < g.last) { const x = mk(g, pick(g, ['crow', 'blackant']), i); if (toHand(g, i, x)) step(g, `A puppet joins ${g.p[i].name}’s hand.`, [c], 'up', { id: 'sasorip', src: c.uid }, J('sasorip')); }
     if (has(c, 'choji1') && g.p[i].energy > 0 && g.turn < g.last) { const n = Math.min(2, g.p[i].energy); g.p[i].energy -= n; g.p[i].bonus += n; step(g, `${nm(c)} stores ${n} Chakra for next turn.`, [c], 'up', { id: 'choji1', src: c.uid }, J('choji1')); }
     if (has(c, 'choji') && g.p[i].energy > 0) become(g, c, 'choji2', 'Choji uses his spare Chakra and becomes Butterfly Choji!');
   }

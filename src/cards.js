@@ -132,7 +132,7 @@ const CARDS = [
   C('ao', 'Ao', 'On Reveal', 3, 1, 'Water', 'Mist', 'reveal', 'On Reveal: +1 Combat Power for each card in your opponent’s hand.'),
   C('sakuras', 'Sakura (Great War)', 'On Reveal', 5, 5, 'Earth', 'Team 7', 'reveal', 'On Reveal: your other On Reveal cards in play get +2 Combat Power.', { char: 'sakura', short: 'Sakura W' }),
   C('konana', 'Konan (Paper Angel)', 'Swarm', 4, 4, 'Wind', 'Pain and Konan', 'reveal', 'On Reveal: add a 2-Combat Power Paper Clone to each location.', { char: 'konan', short: 'Konan PA' }),
-  C('sasorip', 'Sasori (Puppet Body)', 'Swarm', 4, 4, null, 'Sasori and Deidara', 'end', 'End of Turn: add Crow or Black Ant to your hand. They cost 1 and have 2 Combat Power.', { char: 'sasori', short: 'Sasori PB' }),
+  C('sasorip', 'Sasori (Puppet Body)', 'Swarm', 4, 4, null, 'Sasori and Deidara', 'reveal', 'On Reveal: add a 5-Combat Power Third Kazekage puppet here.', { char: 'sasori', short: 'Sasori PB' }),
   C('shinos', 'Shino (Part 1)', 'Weaken', 3, 3, null, 'Team 8', 'reveal', 'On Reveal: add a -2-Combat Power Parasite to your opponent’s side here.', { char: 'shino', short: 'Shino P1' }),
   C('kisamef', 'Kisame (Fused)', 'Weaken', 5, 5, 'Water', 'Itachi and Kisame', 'reveal', 'On Reveal: +2 Combat Power for each enemy card in play that has been weakened.', { char: 'kisame', short: 'Kisame FU' }),
   C('shikamarus', 'Shikamaru (Part 1)', 'Control', 3, 3, null, 'Team 10', 'reveal', 'On Reveal: your opponent gets 1 less Chakra next turn.', { char: 'shikamaru', short: 'Shika P1' }),
@@ -159,7 +159,7 @@ const JUTSU = {
   blackz: 'Will of Kaguya', roshi: 'Lava Style: Scorching Rocks', anko: 'Hidden Shadow Snake Hands', sasuke1: 'Curse Mark of Heaven', han: 'Steam Armor', utakata: 'Soap Bubble Ninjutsu', kurotsuchi: 'Quicklime Congealing Jutsu', yagura: 'Water Mirror Jutsu',
   jiraiyas: 'Sage Art: Frog Call', kabutos: 'Reanimation: Fallen Kage', chojuro: 'Hiramekarei', itachis: 'Totsuka Blade', mifune: 'Iaido', masked: 'Space-Time Barrier', karui: 'Cloud-Style Crescent Moon', narutosage: 'Sage Art: Rasenshuriken', fu: 'Hidden Scale Powder', minaton: 'Flying Thunder God',
   tobi: 'Whack-a-Mole Jutsu', obitot: 'Truth-Seeking Orbs', jugo: 'Sage Transformation', orochi8: 'Eight Branches Jutsu', akatsuchi: 'Stone Golem Jutsu', gengetsu: 'Steaming Danger Tyranny', ao: 'Byakugan Scouting', sakuras: 'Strength of a Hundred Seal', konana: 'Paper Person of God',
-  sasorip: 'Performance of a Hundred Puppets', shinos: 'Parasitic Insects', kisamef: 'Samehada Fusion', shikamarus: 'Shadow Stitching', kaguya: 'Amenominaka', choji1: 'Calorie Control', naruto6: 'Six Paths Rasengan', sasuker: 'Amenotejikara', shisuis: 'Susanoo: Tsukumo',
+  sasorip: 'Iron Sand World Method', shinos: 'Parasitic Insects', kisamef: 'Samehada Fusion', shikamarus: 'Shadow Stitching', kaguya: 'Amenominaka', choji1: 'Calorie Control', naruto6: 'Six Paths Rasengan', sasuker: 'Amenotejikara', shisuis: 'Susanoo: Tsukumo',
   shisui: 'Body Flicker Jutsu', lee: 'Eight Inner Gates', haku: 'Crystal Ice Mirrors', minato: 'Flying Raijin Jutsu', guy: 'Daytime Tiger', obito: 'Kamui',
 };
 for (const c of CARDS) c.jutsu = JUTSU[c.id] || null;
@@ -177,7 +177,7 @@ const T = (id, name, power, nature, extra) => ({ id, name, char: id, cost: null,
 const TOKENS = [
   T('zclone', 'Zetsu Clone', 2, 'Earth'), T('paper', 'Paper Clone', 2, 'Wind'), T('toad', 'Toad', 4, 'Fire'), T('sclone', 'Shadow Clone', 1, 'Wind', { short: 'Clone' }), T('insect', 'Insect', 1, null), T('akamaru', 'Akamaru', 3, 'Earth'),
   T('inkbird', 'Ink Bird', 2, 'Earth'), T('muclone', 'Mu Clone', 3, 'Earth'), T('edogen', 'Reanimated Gengetsu', 4, 'Water', { short: 'Gengetsu' }), T('edorasa', 'Reanimated Rasa', 4, 'Wind', { short: 'Rasa' }),
-  T('crow', 'Crow', 2, null, { cost: 1 }), T('blackant', 'Black Ant', 2, null, { cost: 1 }), T('parasite', 'Parasite', -2, null, { trap: true, color: '#4a4a3a' }), T('wall', 'Wood Wall', 0, null, { trap: true, color: '#8a5a24' }), T('snake', 'Giant Snake', 3, null, { short: 'Snake' }),
+  T('crow', 'Crow', 2, null, { cost: 1 }), T('blackant', 'Black Ant', 2, null, { cost: 1 }), T('kazekage3', 'Third Kazekage', 5, null, { short: '3rd Kazekage' }), T('parasite', 'Parasite', -2, null, { trap: true, color: '#4a4a3a' }), T('wall', 'Wood Wall', 0, null, { trap: true, color: '#8a5a24' }), T('snake', 'Giant Snake', 3, null, { short: 'Snake' }),
 ];
 
 const S = (id, name, tier, text, a, b) => ({ id, name, tier, text, a, b });
@@ -227,7 +227,7 @@ const DECKS = [
   { id: 'rogues', name: 'Cursed Rogues', style: 'Discard, Weaken and Control', plan: 'Discard to set off Sasuke and Kimimaro, and shrink whatever your opponent plays.', face: 'itachis', places: ['ryuchi', 'kamui', 'rain'], cards: ['sakon', 'chojuro', 'kidomaru', 'kabuto', 'kurotsuchi', 'anko', 'sasuke1', 'mifune', 'tayuya', 'masked', 'kimimaro', 'itachis'] },
   { id: 'thunder', name: 'Flying Thunder', style: 'Move', plan: 'Keep your cards moving. Minato’s Nine-Tails form counts every move you make.', face: 'minaton', places: ['iwa', 'bridge', 'chunin'], cards: ['tenten', 'shisui', 'lee', 'haku', 'karin', 'mu', 'fu', 'temari', 'minato', 'guy', 'obito', 'minaton'] },
   { id: 'mist', name: 'Bloody Mist', style: 'Weaken and Control', plan: 'Wear enemy cards down, back your Water cards with Gengetsu, then finish with Kisame and Kaguya.', face: 'gengetsu', places: ['rain', 'akatsuki', 'kumo'], cards: ['haku', 'chojuro', 'shizune', 'ao', 'zabuza', 'shinos', 'gengetsu', 'kisame', 'yagura', 'mei', 'kisamef', 'kaguya'] },
-  { id: 'puppets', name: 'Paper and Puppets', style: 'Swarm', plan: 'Flood every location with puppets and Paper Clones, then make them all stronger.', face: 'konana', places: ['myoboku', 'bridge', 'ramen'], cards: ['haku', 'shizune', 'akatsuchi', 'iruka', 'hinata', 'kiba', 'sasorip', 'konana', 'raikage', 'jiraiyas', 'narutok', 'kabutos'] },
+  { id: 'puppets', name: 'Paper and Puppets', style: 'Swarm', plan: 'Flood every location with puppets and Paper Clones, then make them all stronger.', face: 'konana', places: ['myoboku', 'bridge', 'ramen'], cards: ['haku', 'chojuro', 'shisui', 'iruka', 'akatsuchi', 'kiba', 'sasorip', 'konana', 'raikage', 'minato', 'narutok', 'kabutos'] },
   { id: 'rampage', name: 'Ten-Tails Rampage', style: 'Destroy and Discard', plan: 'Feed cards to Ten-Tails Obito, and let Jugo throw your hand away to power up Orochimaru.', face: 'obitot', places: ['valley', 'ryuchi', 'orochi'], cards: ['sakon', 'zetsu', 'tobi', 'hidan', 'chiyo', 'kidomaru', 'sasuke1', 'suigetsu', 'jugo', 'kimimaro', 'obitot', 'orochi8'] },
   { id: 'heroes', name: 'War Heroes', style: 'Ramp, Move and On Reveal', plan: 'Save your Chakra early, keep Sasuke moving, and finish with Six Paths Naruto.', face: 'naruto6', places: ['kumo', 'iwa', 'leaf'], cards: ['choji1', 'shisui', 'iruka', 'haku', 'bee', 'shikamarus', 'sasuker', 'minato', 'shisuis', 'sakuras', 'raikage', 'naruto6'] },
 ];
