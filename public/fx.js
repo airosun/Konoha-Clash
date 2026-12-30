@@ -52,6 +52,9 @@ const FX = {
   // fourth set
   tobi: ['hammer', '#ffa04a', 'hand'], obitot: ['orb', '#5a5a6a', 'shoot'], jugo: ['claw', '#e08a5a', 'hand'], orochi8: ['snake', '#e8e0f0', 'aura'], akatsuchi: ['fist', '#c9a070', 'aura'], gengetsu: ['wave', '#8fd8ff', 'shoot'], ao: ['eye', '#c9f0ff', 'beam'], sakuras: ['diamond', '#ff9ac8', 'shoot'], konana: ['page', '#ffffff', 'drop'], sasorip: ['sand', '#8a8a9a', 'drop'],
   shinos: ['insect', '#b0b070', 'shoot'], kisamef: ['wave', '#7ab0d8', 'aura'], shikamarus: ['shadow', '#8a8ab0', 'beam'], choji1: ['heart', '#ffcf5a', 'aura'], naruto6: ['orb', '#ffcf5a', 'shoot'], sasuker: ['ring', '#c9a6ff', 'shoot'], shisuis: ['sword', '#6af0a8', 'shoot'],
+  // fifth set
+  hidanb: ['scythe', '#ff5046', 'slash'], kakuzug: ['heart', '#a0b080', 'aura'], kidomaruc: ['needle', '#ffcf5a', 'shoot'], tayuyac: ['note', '#ff9ac8', 'hand'], hinatat: ['claw', '#8fd8ff', 'aura'], madarap: ['sword', '#6fb4ff', 'aura'], sakura1: ['petal', '#ff9ac8', 'shoot'], tsunadeh: ['diamond', '#9af0b4', 'shoot'], hashiramas: ['tree', '#9ad06a', 'aura'], kiba1: ['claw', '#f0e4d0', 'aura'],
+  naruto4: ['orb', '#c93a4a', 'quake'], rasa: ['sand', '#ffd84a', 'shoot'], kakashid: ['swirl', '#8fc4ff', 'beam'], neji1: ['palm', '#dfeaf0', 'shoot'], tenten1: ['page', '#e4e8f0', 'hand'], temari1: ['wind', '#b8f0d8', 'aura'], guyg: ['flame', '#ff5a3a', 'quake'],
   // shared and locations
   suna: ['sand', '#ffd98a', 'aura'], iwa: ['fist', '#e0b080', 'aura'], ramen: ['heart', '#ffb05a', 'aura'], ryuchi: ['snake', '#b0d07a', 'hand'], shikkotsu: ['heart', '#8ff0d0', 'aura'],
   transform: ['star', '#ffd84a', 'beam'], gain: ['star', '#8ee07a', 'aura'], fizz: ['smoke', '#a89a88', 'aura'], crush: ['cross', '#ffb45c', 'aura'], uchiha: ['fan', '#ff6a5a', 'aura'], mist: ['smoke', '#dfeaf0', 'aura'], valley: ['wave', '#7fd0e0', 'drop'],

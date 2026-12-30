@@ -32,7 +32,7 @@ function score(g, i, slot) {
   if (P.hand.some(c => c.id === 'kimimaro2')) v += 0.15;
   // keep room for the expensive cards still to come: a full side early on is worth less
   if (left > 0) for (const st of g.stages) { const free = 4 - st.side[i].length; v -= slot * Math.max(0, Math.min(left, 3) - free); }
-  return v + 0.05 * P.hand.length + 0.09 * P.bonus + 0.03 * P.charge;
+  return v + 0.05 * P.hand.length + 0.09 * P.bonus + 0.03 * P.charge + 0.03 * P.gust + 0.09 * P.hand.reduce((n, c) => n + (c.cut || 0), 0) + (left > 0 && P.hand.some(c => c.id === 'narutol') ? 0.05 * Math.min(4, P.left) : 0);
 }
 function choose(g, i, tries = 160, slot = SLOT) {
   let best = [], bv = -Infinity; const seen = new Set();
