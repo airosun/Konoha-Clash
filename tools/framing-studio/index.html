@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Konoha Clash framing studio</title>
-<meta name="claude:search" content="A framing studio for the Konoha Clash card game. Pick a card or location, then drag, pinch or zoom its picture to set how it sits on the small card and on the full card, with live previews at the sizes the game uses. Changes save by themselves. Also known as a portrait studio or card art cropper.">
+<meta name="claude:search" content="A framing studio for the Konoha Clash card game. Pick a card or location, then drag, pinch or zoom its picture to set how it sits on the small card, the full card and the home screen buttons, with live previews at the sizes the game uses. Changes save by themselves. Also known as a portrait studio or card art cropper.">
 <style>
 @font-face{font-family:PO;src:url(fonts/potta-one-latin-400-normal.woff2)}
 @font-face{font-family:BC;font-weight:700;src:url(fonts/barlow-condensed-latin-700-normal.woff2)}
@@ -27,7 +27,7 @@ button:disabled{opacity:.4;cursor:default}:focus-visible{outline:3px solid #ffd9
 header{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline;justify-content:space-between;margin-bottom:14px}#save{font-size:15px;color:var(--soft)}
 .ed{display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
 .who{display:flex;align-items:center;gap:8px;margin-bottom:12px}.who div{flex:1;text-align:center}.who b{display:block;font:800 26px/1.05 BC,sans-serif}.who span{font-size:14px;color:var(--soft)}.who button{width:48px;padding:0;display:grid;place-items:center}
-.seg{display:grid;grid-template-columns:1fr 1fr;margin-bottom:14px}.seg button{border-radius:0;font-size:20px}.seg button:first-child{border-radius:6px 0 0 6px}.seg button:last-child{border-radius:0 6px 6px 0}.seg [aria-pressed=true]{background:var(--gold);color:var(--ink)}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:14px}.seg button{font-size:19px;padding:8px 6px}.seg button[hidden]{display:none}.seg [aria-pressed=true]{background:var(--gold);color:var(--ink)}
 #stage{background:var(--deep);border-radius:10px;padding:18px;display:grid;place-items:center;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}#stage:active{cursor:grabbing}
 .hint{font-size:14px;color:var(--soft);margin-top:8px;text-align:center}
 .zoom{display:grid;grid-template-columns:48px minmax(0,1fr) 48px;gap:10px;align-items:center;margin:14px 0 10px}.zoom button{padding:0;font-size:26px}input[type=range]{width:100%;height:44px;accent-color:var(--gold)}
@@ -46,6 +46,14 @@ header{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline;justify-con
 .loc{position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;text-align:center;overflow:hidden;width:var(--w);height:var(--h);padding:0 5px;color:#fff;border-radius:4px;background:var(--deep)}
 .loc img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:brightness(.45)}.loc.plain img{filter:none}.loc.m{box-shadow:0 0 0 3px #ffcf5a}
 .loc b{position:relative;font:800 var(--t)/1 BC,sans-serif}.loc span{position:relative;font:500 calc(var(--t)*.7)/1.2 B,sans-serif}.loc b,.loc span{text-shadow:0 1px 3px #000,0 0 6px #000}
+/* a home screen button, copied from the game: --u is one game pixel */
+.tile{position:relative;display:flex;flex-direction:column;overflow:hidden;color:#fff;background:var(--c);width:calc(var(--w)*var(--u));height:calc(var(--h)*var(--u))}
+.tile.b{justify-content:center;padding:calc(20*var(--u)) calc(20*var(--u)) 0;clip-path:polygon(0 calc(26*var(--u)),100% 0,100% 100%,0 100%)}
+.tile.d{justify-content:flex-end;padding:0 calc(60*var(--u)) calc(26*var(--u));clip-path:polygon(calc(46*var(--u)) 0,100% 0,calc(100% - 46*var(--u)) 100%,0 100%)}
+.tile b{position:relative;font:800 calc(34*var(--u))/1 BC,sans-serif}.tile span{position:relative;font:500 calc(16*var(--u))/1.25 B,sans-serif;margin-top:calc(4*var(--u))}.tile.b b{max-width:62%}.tile.b span{max-width:19ch}
+.tile i{position:absolute;inset:0;pointer-events:none;opacity:.5}.tile.b i{-webkit-mask:linear-gradient(90deg,#0001 46%,#000 76%);mask:linear-gradient(90deg,#0001 46%,#000 76%)}.tile.d i{-webkit-mask:linear-gradient(#000 54%,#0001 78%);mask:linear-gradient(#000 54%,#0001 78%)}
+.tile img{position:absolute;width:auto;max-width:none}.tile.b img{left:70%}.tile.d img{left:50%}
+.prev.col{flex-direction:column;align-items:stretch;gap:12px}.prev.col .tile.b{max-width:100%}
 #light{display:block;margin:10px auto 0}#light[hidden]{display:none}
 </style>
 <div class="wrap">
@@ -53,7 +61,7 @@ header{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline;justify-con
 <div class="ed">
   <section class="edL" aria-label="Editor">
     <div class="who"><button id="prev" aria-label="Previous card"><svg class="ico" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div><b id="name">&nbsp;</b><span id="pos">&nbsp;</span></div><button id="next" aria-label="Next card"><svg class="ico" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
-    <div class="seg"><button id="vs" aria-pressed="true">Small card</button><button id="vf" aria-pressed="false">Full card</button></div>
+    <div class="seg"><button id="vs" aria-pressed="true">Small card</button><button id="vf" aria-pressed="false">Full card</button><button id="vb" aria-pressed="false">Home button, phone</button><button id="vd" aria-pressed="false">Home button, computer</button></div>
     <div id="stage"></div>
     <p class="hint">Drag to move. Pinch or scroll to zoom.</p>
     <button id="light" hidden aria-pressed="false">Show Without Text</button>
@@ -79,9 +87,14 @@ const FILTERS = ['All', 'Edited', 'Destroy', 'Discard', 'Ongoing', 'On Reveal', 
 let cards = [], at = 0, view = 's', filter = 'All', bare = false, db = null, edits = {}, undo = [], ratio = {};
 const saved = {}, queue = {}, busy = {}, touched = {};   // touched = changed here since the page opened, so a late load never overwrites it
 const cur = () => cards[at], good = f => f && ['s', 'f'].every(k => Array.isArray(f[k]) && f[k].length === 3 && f[k].every(Number.isFinite));
-const frame = c => edits[c.id] || c.frame;
+const KEYS = ['s', 'f', 'b', 'd'], isBtn = v => v === 'b' || v === 'd';   // small card, full card, home button on a phone, home button on a computer
+const own = c => edits[c.id] || { s: c.frame.s, f: c.frame.f };   // what gets saved: button framing only once it has been changed
+const tidy = f => Object.fromEntries(KEYS.filter(k => Array.isArray(f[k]) && f[k].length === 3 && f[k].every(Number.isFinite)).map(k => [k, [...f[k]]]));
+const frame = c => ({ ...c.frame, ...edits[c.id] });
 const css = (f, c) => c.stage ? `object-position:${f[0]}% ${f[1]}%;transform:scale(${f[2] / 100});transform-origin:${f[0]}% ${f[1]}%` : `height:${f[2]}%;top:${f[1]}%;transform:translateX(-${f[0]}%)`;
-const same = (a, b) => JSON.stringify([a.s, a.f]) === JSON.stringify([b.s, b.f]), edited = c => !same(frame(c), c.frame);
+const same = (a, b) => JSON.stringify(KEYS.map(k => a[k])) === JSON.stringify(KEYS.map(k => b[k])), edited = c => !same(frame(c), c.frame);
+const TILES = [['Play the CPU', 'Test a Bingo Book right away', '#c93a2b', 221, 526], ['Play a Friend', 'Share a 4-letter room code', '#2f6b3a', 190, 446], ['Cards and Bingo Books', 'See every card, build your own 12', '#235a86', 190, 446]];
+const tile = (c, v, n, u) => { const t = TILES[n]; return `<div class="tile ${v}" style="--c:${t[2]};--u:${u};--w:${v === 'b' ? 390 : t[4]};--h:${v === 'b' ? t[3] : 440}"><i><img data-id="${c.id}" data-v="${v}" src="img/${c.img}" alt="" draggable="false" style="${css(frame(c)[v], c)}"></i><b>${t[0]}</b><span>${t[1]}</span></div>`; };
 function face(c, v, size, o = {}) {
   if (c.stage) return `<span class="loc ${c.mission ? 'm' : ''} ${o.bare ? 'plain' : ''}" style="${size || ''}"><img data-id="${c.id}" data-v="${v}" src="img/${c.img}" alt="" draggable="false" style="${css(frame(c)[v], c)}">${o.bare ? '' : `<b>${esc(c.name)}</b>${o.short ? '' : `<span>${esc(c.text)}</span>`}`}</span>`;
   return `<span class="card ${/^[sz]clone$/.test(c.id) ? 'copy' : ''}" style="--c:${c.color || NAT[c.nature] || '#596273'};${size || ''}"><span class="art"><img data-id="${c.id}" data-v="${v}" src="img/${c.img}" alt="" draggable="false" style="${css(frame(c)[v], c)}"></span>${c.cost === null ? '' : `<span class="cost">${c.cost}</span>`}<span class="pow r-${c.rank}">${c.power}</span><span class="nm">${esc(v === 'f' ? c.name : c.short)}</span></span>`;
@@ -91,12 +104,14 @@ const box2 = (w, h, t) => `--w:${w}px;--h:${h}px;--t:${t}px`, PRE2 = [['s', 'On 
 const PRE = [['s', 'Cards and hand', 110, 141, 18], ['s', 'Board on a phone', 78, 98, 17], ['s', 'Board on a computer', 172, 125, 21], ['f', 'Full card', 170, 238, 26]];
 
 function drawEditor() {
-  const c = cur(), v = view; $('name').textContent = c.name; $('pos').textContent = `${at + 1} of ${cards.length}, ${c.style || c.kind}`;
-  $('vs').setAttribute('aria-pressed', v === 's'); $('vf').setAttribute('aria-pressed', v === 'f');
+  const c = cur(); if (isBtn(view) && c.kind !== 'Cards') view = view === 'b' ? 's' : 'f'; const v = view; $('name').textContent = c.name; $('pos').textContent = `${at + 1} of ${cards.length}, ${c.style || c.kind}`;
+  $('vs').setAttribute('aria-pressed', v === 's'); $('vf').setAttribute('aria-pressed', v === 'f'); for (const k of ['b', 'd']) { $('v' + k).setAttribute('aria-pressed', v === k); $('v' + k).hidden = c.kind !== 'Cards'; }
   const names = c.stage ? ['On a phone', 'On a computer'] : ['Small card', 'Full card']; $('vs').textContent = names[0]; $('vf').textContent = names[1];
-  $('same').textContent = `Copy to ${c.stage ? (v === 's' ? 'computer' : 'phone') : v === 's' ? 'full card' : 'small card'}`; $('light').hidden = !c.stage; $('light').textContent = bare ? 'Show With Text' : 'Show Without Text';
-  $('stage').innerHTML = c.stage ? face(c, v, v === 's' ? box2(236, 312, 34) : `--w:100%;--h:auto;aspect-ratio:238/160;--t:30px`, { bare }) : face(c, v, v === 's' ? size(250, 320, 41) : size(250, 350, 39));
-  $('previews').innerHTML = c.stage ? PRE2.map(p => `<figure>${face(c, p[0], box2(p[2], p[3], p[4]), { short: p[5] })}<figcaption>${p[1]}</figcaption></figure>`).join('') : PRE.map(p => `<figure>${face(c, p[0], size(p[2], p[3], p[4]))}<figcaption>${p[1]}</figcaption></figure>`).join(''); knobs();
+  $('same').textContent = `Copy to ${isBtn(v) ? (v === 'b' ? 'computer' : 'phone') : c.stage ? (v === 's' ? 'computer' : 'phone') : v === 's' ? 'full card' : 'small card'}`; $('light').hidden = !c.stage; $('light').textContent = bare ? 'Show With Text' : 'Show Without Text';
+  const wide = $('stage').clientWidth - 36, U = v === 'b' ? Math.min(1.1, wide / 390) : Math.min(.9, wide / 446);
+  $('stage').innerHTML = isBtn(v) ? tile(c, v, 1, U + 'px') : c.stage ? face(c, v, v === 's' ? box2(236, 312, 34) : `--w:100%;--h:auto;aspect-ratio:238/160;--t:30px`, { bare }) : face(c, v, v === 's' ? size(250, 320, 41) : size(250, 350, 39));
+  $('previews').className = v === 'b' ? 'prev col' : 'prev';
+  $('previews').innerHTML = isBtn(v) ? [0, 1, 2].map(n => tile(c, v, n, v === 'b' ? '.8px' : '.42px')).join('') : c.stage ? PRE2.map(p => `<figure>${face(c, p[0], box2(p[2], p[3], p[4]), { short: p[5] })}<figcaption>${p[1]}</figcaption></figure>`).join('') : PRE.map(p => `<figure>${face(c, p[0], size(p[2], p[3], p[4]))}<figcaption>${p[1]}</figcaption></figure>`).join(''); knobs();
 }
 const range = () => cur().stage ? [100, 500] : [20, 700], toKnob = z => { const Z = range(); return Math.round(1000 * Math.log(z / Z[0]) / Math.log(Z[1] / Z[0])); }, fromKnob = k => { const Z = range(); return Z[0] * (Z[1] / Z[0]) ** (k / 1000); };
 function knobs() { const c = cur(); $('z').value = toKnob(frame(c)[view][2]); $('undo').disabled = !undo.length; $('reset').disabled = !edited(c); }
@@ -110,16 +125,16 @@ function paint(c) {   // move pictures in place, without redrawing anything
   const b = document.querySelector(`#grid button[data-id="${c.id}"]`); if (b) b.classList.toggle('ed1', edited(c)); if (c === cur()) knobs();
 }
 const r1 = n => Math.round(n * 10) / 10, clamp = (n, a, b) => Math.min(b, Math.max(a, n));
-function mark() { const c = cur(), f = frame(c); undo.push([c.id, f]); if (undo.length > 100) undo.shift(); }
+function mark() { const c = cur(), f = own(c); undo.push([c.id, f]); if (undo.length > 100) undo.shift(); }
 function put(c, f) { edits[c.id] = f; touched[c.id] = 1; paint(c); save(c.id); }
-function set(x, y, z) { const c = cur(); z = clamp(z, ...range()); put(c, { ...frame(c), [view]: [r1(clamp(x, 0, 100)), r1(c.stage ? clamp(y, 0, 100) : clamp(y, 15 - z, 85)), r1(z)] }); }
+function set(x, y, z) { const c = cur(); z = clamp(z, ...range()); put(c, { ...own(c), [view]: [r1(clamp(x, ...(isBtn(view) ? [-80, 180] : [0, 100]))), r1(c.stage ? clamp(y, 0, 100) : clamp(y, 15 - z, 85)), r1(z)] }); }
 // a location's picture always covers it: how far the picture sticks out past the window, in window widths and heights
 function slack(z) { const e = $('stage').querySelector('.loc'), i = e.querySelector('img'), w = e.clientWidth, h = e.clientHeight, k = Math.max(w / i.naturalWidth, h / i.naturalHeight) * z / 100; return { w, h, x: i.naturalWidth * k - w, y: i.naturalHeight * k - h }; }
 function zoomTo(z) {
   const [x, y, o] = frame(cur())[view]; z = clamp(z, ...range());
   if (cur().stage) { const a = slack(o), b = slack(z), go = (p, s, t, n) => t < .5 ? p : ((p / 100 * s + n / 2) / (s + n) * (t + n) - n / 2) / t * 100; return set(go(x, a.x, b.x, a.w), go(y, a.y, b.y, a.h), z); }
   set(x, 50 - (50 - y) / o * z, z); }   // keeps the middle of the window still
-function box() { const e = $('stage').querySelector('.art'), i = e.querySelector('img'), r = e.getBoundingClientRect(); return { h: r.height, a: i.naturalWidth / i.naturalHeight || .6 }; }
+function box() { const e = $('stage').querySelector('.art, .tile i'), i = e.querySelector('img'), r = e.getBoundingClientRect(); return { h: r.height, a: i.naturalWidth / i.naturalHeight || .6 }; }
 function shift(dx, dy) {
   const [x, y, z] = frame(cur())[view]; if (cur().stage) { const s = slack(z); return set(s.x > .5 ? x - dx / s.x * 100 : x, s.y > .5 ? y - dy / s.y * 100 : y, z); }
   const b = box(); set(x - dx / (b.h * z / 100 * b.a) * 100, y + dy / b.h * 100, z); }
@@ -130,7 +145,7 @@ let wait = {};
 function save(id) { try { localStorage.setItem('kc-frames', JSON.stringify(edits)); } catch {} if (!db) return; say('Saving'); queue[id] = 1; clearTimeout(wait[id]); wait[id] = setTimeout(() => flush(id), 450); }
 async function flush(id) {
   if (busy[id]) return; busy[id] = 1; let ok = true;
-  while (queue[id]) { delete queue[id]; const f = edits[id]; try { await db.doc('frames/' + id).set({ s: f.s, f: f.f }); } catch (e) { ok = false; break; } }
+  while (queue[id]) { delete queue[id]; const f = edits[id]; try { await db.doc('frames/' + id).set(tidy(f)); } catch (e) { ok = false; break; } }
   busy[id] = 0; if (!ok) { say('Couldn’t save. Trying again.'); queue[id] = 1; wait[id] = setTimeout(() => flush(id), 4000); } else if (!Object.keys(queue).length) say('All changes saved');
 }
 function offline() { say('Saving isn’t available here'); $('how').textContent = 'Changes can’t be saved in this view. Copy the framing as text when you’re done and paste it to Claude in the chat.'; }
@@ -139,7 +154,7 @@ async function connect() {
   try { db = await window.claude.use('db'); } catch {} if (!db) { clearTimeout(t); return offline(); }
   try {
     const s = await db.collection('frames').get(); clearTimeout(t);
-    s.docs.forEach(d => { const f = d.data(); if (good(f) && !touched[d.id]) edits[d.id] = { s: [...f.s], f: [...f.f] }; });
+    s.docs.forEach(d => { const f = d.data(); if (good(f) && !touched[d.id]) edits[d.id] = tidy(f); });
     $('how').textContent = 'Your changes save here by themselves. Tell Claude in the chat that you’re done, and it will put them in the game.';
     say('All changes saved'); const there = new Set(s.docs.map(d => d.id)); for (const c of cards) if (touched[c.id] || (edited(c) && !there.has(c.id))) save(c.id);
     drawEditor(); drawGrid();
@@ -149,15 +164,15 @@ async function connect() {
 // ---- controls
 function open(i, scroll) { at = (i + cards.length) % cards.length; drawEditor(); document.querySelectorAll('#grid button').forEach(b => b.classList.toggle('on', b.dataset.id === cur().id)); if (scroll && innerWidth < 860) scrollTo({ top: 0, behavior: 'smooth' }); }
 $('prev').onclick = () => open(at - 1); $('next').onclick = () => open(at + 1);
-$('vs').onclick = () => { view = 's'; drawEditor(); }; $('vf').onclick = () => { view = 'f'; drawEditor(); };
+$('vs').onclick = () => { view = 's'; drawEditor(); }; $('vf').onclick = () => { view = 'f'; drawEditor(); }; $('vb').onclick = () => { view = 'b'; drawEditor(); }; $('vd').onclick = () => { view = 'd'; drawEditor(); };
 $('light').onclick = () => { bare = !bare; $('light').setAttribute('aria-pressed', bare); drawEditor(); };
 $('zo').onclick = () => { mark(); zoomTo(frame(cur())[view][2] / 1.06); }; $('zi').onclick = () => { mark(); zoomTo(frame(cur())[view][2] * 1.06); };
 $('z').onpointerdown = mark; $('z').onkeydown = e => { if (/Arrow|Page|Home|End/.test(e.key)) mark(); }; $('z').oninput = e => zoomTo(fromKnob(+e.target.value));
 document.querySelector('.row').onclick = e => { const b = e.target.closest('button'); if (!b) return; const [x, y] = b.dataset.n.split(',').map(Number); mark(); shift(x * 3, y * 3); };
 $('undo').onclick = () => { const u = undo.pop(); if (!u) return; const i = cards.findIndex(c => c.id === u[0]); if (i !== at) open(i); put(cards[i], u[1]); };
-$('reset').onclick = () => { mark(); put(cur(), { s: [...cur().frame.s], f: [...cur().frame.f] }); };
-$('same').onclick = () => { mark(); const f = frame(cur()), o = view === 's' ? 'f' : 's'; put(cur(), { ...f, [o]: [...f[view]] }); };
-$('copy').onclick = async () => { const t = JSON.stringify(Object.fromEntries(cards.filter(edited).map(c => [c.id, { s: frame(c).s, f: frame(c).f }]))); try { await navigator.clipboard.writeText(t); $('copy').textContent = 'Copied'; } catch { $('copy').textContent = 'Couldn’t copy'; } setTimeout(() => { $('copy').textContent = 'Copy all framing as text'; }, 1800); };
+$('reset').onclick = () => { mark(); put(cur(), tidy({ s: cur().frame.s, f: cur().frame.f })); };
+$('same').onclick = () => { mark(); const o = { s: 'f', f: 's', b: 'd', d: 'b' }[view]; put(cur(), { ...own(cur()), [o]: [...frame(cur())[view]] }); };
+$('copy').onclick = async () => { const t = JSON.stringify(Object.fromEntries(cards.filter(edited).map(c => [c.id, tidy(own(c))]))); try { await navigator.clipboard.writeText(t); $('copy').textContent = 'Copied'; } catch { $('copy').textContent = 'Couldn’t copy'; } setTimeout(() => { $('copy').textContent = 'Copy all framing as text'; }, 1800); };
 $('chips').onclick = e => { const b = e.target.closest('button'); if (b) { const x = $('chips').scrollLeft; filter = b.dataset.f; drawGrid(); $('chips').scrollLeft = x; } };
 $('grid').onclick = e => { const b = e.target.closest('button'); if (b) open(cards.findIndex(c => c.id === b.dataset.id), true); };
 const stage = $('stage'), fingers = new Map(); let gap = 0;
@@ -175,8 +190,8 @@ addEventListener('keydown', e => {
 });
 async function start(state) {
   try { cards = await (await fetch('cards.json')).json(); } catch { return say('The cards couldn’t load. Reload the page.'); }
-  if (state && state.id) { at = Math.max(0, cards.findIndex(c => c.id === state.id)); view = state.view === 'f' ? 'f' : 's'; }
-  try { const l = JSON.parse(localStorage.getItem('kc-frames') || '{}'); for (const c of cards) if (good(l[c.id])) edits[c.id] = l[c.id]; } catch {}
+  if (state && state.id) { at = Math.max(0, cards.findIndex(c => c.id === state.id)); view = KEYS.includes(state.view) ? state.view : 's'; }
+  try { const l = JSON.parse(localStorage.getItem('kc-frames') || '{}'); for (const c of cards) if (good(l[c.id])) edits[c.id] = tidy(l[c.id]); } catch {}
   drawEditor(); drawGrid(); connect();
 }
 const hot = window.claude && window.claude.hot;

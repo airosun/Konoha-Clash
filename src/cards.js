@@ -249,6 +249,11 @@ function art() {
 // [x, y, zoom]: the point across the picture that sits in the middle (%), the picture's top edge (% of the window's height), and its height (% of the window's height).
 // Locations use stage-<id>, with s = on a phone and f = on a computer: [x, y, zoom], where the picture always covers the location, x and y (%) say which part shows, and 100 is no zoom.
 const FRAMES = require('./frames.json');
+// home screen buttons: b = phone, d = computer. Until they're set in the framing studio they follow the small card, zoomed in to fill the button
+for (const [id, f] of Object.entries(FRAMES)) if (!id.startsWith('stage-')) {
+  const from = (k, down) => [f.s[0], ...[f.s[1] * k + down, f.s[2] * k].map(n => Math.round(n * 10) / 10)];
+  f.b = f.b || from(1.7, 5); f.d = f.d || from(1.05, 2);
+}
 
 // what follows a colon starts with a capital: "On Reveal: Destroy..."
 for (const c of [...CARDS, ...STAGES]) c.text = c.text.replace(/: ([a-z])/g, (_, x) => ': ' + x.toUpperCase());

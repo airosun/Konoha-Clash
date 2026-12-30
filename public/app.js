@@ -21,6 +21,14 @@ const symbol = n => SYMBOL[n] ? `<img class="sym1" src="img/${SYMBOL[n]}" alt="$
 const rankOf = p => D.ranks.find(r => p >= r.min);
 const nameOf = id => card[id].short || card[id].name;
 // a card's picture, framed the way it was set in the framing studio
+// home screen buttons: three different shinobi, picked once each time the page loads. Framing: b = on a phone, d = on a computer
+let faces = null;
+function homeFaces() {
+  if (faces) return faces; faces = []; const pool = D.cards.slice(), used = new Set();
+  while (faces.length < 3) { const [c] = pool.splice(Math.random() * pool.length | 0, 1), who = c.char || c.id; if (!used.has(who)) { used.add(who); faces.push(c.id); } }
+  return faces;
+}
+function tileArt(id) { const { b, d } = D.frames[id]; return `<i class="tileArt" aria-hidden="true"><img src="img/${D.art[id]}" alt="" draggable="false" style="--bx:${-b[0]}%;--by:${b[1]}%;--bz:${b[2]}%;--dx:${-d[0]}%;--dy:${d[1]}%;--dz:${d[2]}%"></i>`; }
 function picture(id, full, lazy) { const f = (D.frames[id] || { s: [50, 3, 94], f: [50, 3, 94] })[full ? 'f' : 's']; return `<span class="art"><img src="img/${D.art[id]}" alt="" draggable="false" ${lazy ? 'loading="lazy"' : ''} style="height:${f[2]}%;top:${f[1]}%;transform:translateX(-${f[0]}%)"></span>`; }
 function cardHTML(id, o = {}) {
   const d = card[id], p = o.p ?? d.power, diff = p - d.power;
@@ -59,12 +67,13 @@ function help() {
 
 // ---------- menu pages ----------
 function home() {
+  const [w1, w2, w3] = homeFaces();
   return `<div class="home"><div class="title"><h1>Konoha<br>Clash</h1><p>Hold two of three locations. Six turns, and both players choose at once.</p></div>
   <div class="nameRow"><label for="name">Your Name</label><input id="name" maxlength="14" autocomplete="off" placeholder="Player" value="${esc(store.get('name', ''))}"></div>
   ${acctLine('home')}
-  <nav class="menu"><button class="tile tCpu" data-go="cpu"><b>Play the CPU</b><span>Test a Bingo Book right away</span><img src="img/${D.art.narutok}" alt=""></button>
-  <button class="tile tRoom" data-go="room"><b>Play a Friend</b><span>Share a 4-letter room code</span><img src="img/${D.art.sasuke}" alt=""></button>
-  <button class="tile tDeck" data-go="decks"><b>Cards and Bingo Books</b><span>See all ${D.cards.length} cards, build your own 12</span><img src="img/${D.art.kakashi}" alt=""></button></nav></div>`;
+  <nav class="menu"><button class="tile tCpu" data-go="cpu"><b>Play the CPU</b><span>Test a Bingo Book right away</span>${tileArt(w1)}</button>
+  <button class="tile tRoom" data-go="room"><b>Play a Friend</b><span>Share a 4-letter room code</span>${tileArt(w2)}</button>
+  <button class="tile tDeck" data-go="decks"><b>Cards and Bingo Books</b><span>See all ${D.cards.length} cards, build your own 12</span>${tileArt(w3)}</button></nav></div>`;
 }
 // ---------- accounts ----------
 // Signed out: decks live in this browser. Signed in: they live in the account, and any built here beforehand move over.

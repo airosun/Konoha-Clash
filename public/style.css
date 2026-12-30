@@ -32,10 +32,12 @@ input, select { background: var(--deep); border: 2px solid var(--line); border-r
 .menu { flex: 1; display: grid; grid-template-rows: 1.35fr 1fr 1fr; min-height: 400px; }
 .tile { position: relative; text-align: left; padding: 0 20px; display: flex; flex-direction: column; justify-content: center; clip-path: polygon(0 26px, 100% 0, 100% 100%, 0 100%); margin-top: -26px; padding-top: 20px; overflow: hidden; }
 .tile b { font: 800 min(34px, 8vw)/1 BC, sans-serif; } .tile b, .tile span { position: relative; z-index: 1; } .tile span { max-width: 19ch; line-height: 1.25; margin-top: 4px; }
-.tile img { position: absolute; right: 3%; top: 8%; height: 150%; max-width: 44%; object-fit: contain; object-position: top right; pointer-events: none; }
+.tileArt { position: absolute; inset: 0; pointer-events: none; opacity: .5; -webkit-mask: linear-gradient(90deg, #0001 46%, #000 76%); mask: linear-gradient(90deg, #0001 46%, #000 76%); }
+.tileArt img { position: absolute; left: 70%; top: var(--by); height: var(--bz); width: auto; max-width: none; transform: translateX(var(--bx)); }
+@media (min-width: 800px) { .tileArt { -webkit-mask: linear-gradient(#000 54%, #0001 78%); mask: linear-gradient(#000 54%, #0001 78%); } .tileArt img { left: 50%; top: var(--dy); height: var(--dz); transform: translateX(var(--dx)); } }
 .tile:first-child { margin-top: 0; } .tCpu { background: var(--foe); } .tRoom { background: #2f6b3a; } .tDeck { background: var(--gold); color: var(--ink); }
 .tile:hover { filter: brightness(1.07); }
-@media (min-width: 800px) { .menu { grid-template: 1fr / 1.2fr 1fr 1fr; min-height: 0; } .tile { clip-path: polygon(46px 0, 100% 0, calc(100% - 46px) 100%, 0 100%); margin: 0 -23px !important; padding: 0 60px 30px; justify-content: flex-end; } .tile:first-child { clip-path: polygon(0 0, 100% 0, calc(100% - 46px) 100%, 0 100%); } .tile:last-child { clip-path: polygon(46px 0, 100% 0, 100% 100%, 0 100%); } .tile img { height: 62%; max-width: 80%; right: 14%; top: 5%; } .title { padding: 40px 48px 16px; } .nameRow { padding: 0 48px 26px; width: 420px; } }
+@media (min-width: 800px) { .menu { grid-template: 1fr / 1.2fr 1fr 1fr; min-height: 0; } .tile { clip-path: polygon(46px 0, 100% 0, calc(100% - 46px) 100%, 0 100%); margin: 0 -23px !important; padding: 0 60px 30px; justify-content: flex-end; } .tile:first-child { clip-path: polygon(0 0, 100% 0, calc(100% - 46px) 100%, 0 100%); } .tile:last-child { clip-path: polygon(46px 0, 100% 0, 100% 100%, 0 100%); } .title { padding: 40px 48px 16px; } .nameRow { padding: 0 48px 26px; width: 420px; } }
 
 .acct { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 15px; color: var(--soft); } .acct b { color: #fff; } .homeAcct { padding: 0 20px 34px; max-width: 420px; } .pageAcct { background: var(--deep); border-radius: 6px; padding: 8px 8px 8px 14px; margin-bottom: 12px; } .acct .btn { white-space: nowrap; }
 #acctForm { display: grid; gap: 6px; } #acctForm label { font-weight: 700; margin-top: 8px; } #acctForm .btn { margin-top: 8px; } .swap { width: 100%; margin-top: 10px; } .hint { font-size: 14px; color: var(--soft); } .err { color: var(--bad); font-weight: 700; } .err:empty { display: none; }
@@ -132,7 +134,7 @@ body { font-size: 16px; }
 .front .nat { width: 40px; height: 40px; left: 8px; bottom: 50px; padding: 6px; } .front .art { bottom: 40px; } .traits { margin-top: auto; display: flex; flex-wrap: wrap; gap: 6px; } .traits i { display: flex; align-items: center; gap: 5px; background: #ffffff1f; padding: 4px 9px; border-radius: 4px; font: 700 16px/1 BC; } .traits svg { width: 16px; height: 16px; }
 .where.two { grid-template-columns: 1fr 1fr; } .ranks { list-style: none; padding: 0 !important; } .ranks li { display: flex; align-items: center; gap: 10px; } .ranks .pow { min-width: 34px; text-align: center; font: 800 19px/1.4 BC; border-radius: 4px; }
 .natures { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } .natures i { display: flex; align-items: center; gap: 6px; background: var(--c); padding: 5px 10px; border-radius: 4px; font: 700 17px/1 BC; } .natures svg { width: 17px; height: 17px; } .res small { font: 700 14px BC; }
-.deck .face .art { inset: 0; } .tile img { object-fit: cover; object-position: 50% 0; width: 44%; height: 100%; }
+.deck .face .art { inset: 0; }
 @media (min-width: 700px) { .card .nm { font-size: 15px; } }
 .stage { height: 156px; } .stage.mission { padding: 40px 5px; } .stage.mission span { line-height: 1.12; }
 .battle .lanes .nm { letter-spacing: -.02em; }
@@ -144,7 +146,6 @@ body { font-size: 16px; }
 .flipper { width: min(272px, 76vw, 44dvh); } .rear { padding: 12px; gap: 6px; } .rearTop i { font-size: 16px; } .jn { font-size: 17px; } .kw { font-size: 16px; padding: 4px 8px; } .txt { font-size: 16.5px; line-height: 1.26; } .traits i { font-size: 15px; padding: 3px 8px; }
 .rear.tight { gap: 4px; padding: 10px; } .tight .rearTop b { font-size: 22px; } .tight .rearTop i { font-size: 14px; } .tight .jn { font-size: 14px; } .tight .kw { font-size: 14px; } .tight .txt { font-size: 14px; line-height: 1.2; } .tight .note { font-size: 12.5px; line-height: 1.2; } .tight .traits i { font-size: 13px; }
 .front .card .nm { font-size: 25px; padding: 7px; }
-@media (min-width: 800px) { .tile img { object-fit: contain; width: 76%; max-width: 76%; height: 74%; right: 10%; top: 5%; } }
 
 /* Legibility: every piece of text keeps at least 4.5 to 1 contrast with what's behind it */
 :root { color-scheme: dark; } ::placeholder { color: var(--soft); opacity: 1; } option { background: var(--deep); color: var(--text); }
@@ -155,7 +156,7 @@ body { font-size: 16px; }
 .hc.no { opacity: 1; } .hc.no .art { filter: grayscale(.85) brightness(.5); } .hc.no .card::before { opacity: .3; } .hc.no .cost { background: #5a4632; color: #fff; }
 .pool .card.in .art { filter: brightness(.55); } .rear > img { opacity: .13; }
 .tDeck { background: #235a86; color: #fff; }
-@media (min-width: 800px) { .tile img { height: 62%; top: 4%; } .tile { padding-bottom: 26px; } .tile span { max-width: none; } }
+@media (min-width: 800px) { .tile { padding-bottom: 26px; } .tile span { max-width: none; } }
 
 /* chakra nature symbols, uploaded art */
 .sym1 { display: block; width: 100%; height: 100%; object-fit: contain; }
