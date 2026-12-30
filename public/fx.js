@@ -49,6 +49,9 @@ const FX = {
   // third set
   blackz: ['shadow', '#7d8a5a', 'aura'], anko: ['snake', '#c9a86a', 'hand'], kurotsuchi: ['wave', '#f0ead8', 'shoot'], yagura: ['wave', '#8fd8ff', 'aura'], jiraiyas: ['note', '#ffd84a', 'shoot'], kabutos: ['snake', '#e8e0cc', 'drop'], chojuro: ['sword', '#9adcff', 'shoot'], masked: ['eye', '#ffa04a', 'beam'], narutosage: ['wind', '#ffcf5a', 'aura'], minaton: ['bolt', '#ffd84a', 'aura'], fu: ['petal', '#a8f0d8', 'shoot'],
   han: ['smoke', '#ffffff', 'aura'], utakata: ['orb', '#bfe4ff', 'aura'], mifune: ['sword', '#ffffff', 'shoot'], karui: ['key', '#ffcf5a', 'aura'], itachis: ['flame', '#ff8a4a', 'shoot'],
+  // fourth set
+  tobi: ['hammer', '#ffa04a', 'hand'], obitot: ['orb', '#5a5a6a', 'shoot'], jugo: ['claw', '#e08a5a', 'hand'], orochi8: ['snake', '#e8e0f0', 'aura'], akatsuchi: ['fist', '#c9a070', 'aura'], gengetsu: ['wave', '#8fd8ff', 'shoot'], ao: ['eye', '#c9f0ff', 'beam'], sakuras: ['diamond', '#ff9ac8', 'shoot'], konana: ['page', '#ffffff', 'drop'], sasorip: ['gear', '#e0b080', 'hand'],
+  shinos: ['insect', '#b0b070', 'shoot'], kisamef: ['wave', '#7ab0d8', 'aura'], shikamarus: ['shadow', '#8a8ab0', 'beam'], choji1: ['heart', '#ffcf5a', 'aura'], naruto6: ['orb', '#ffcf5a', 'shoot'], sasuker: ['ring', '#c9a6ff', 'shoot'], shisuis: ['sword', '#6af0a8', 'shoot'],
   // shared and locations
   suna: ['sand', '#ffd98a', 'aura'], iwa: ['fist', '#e0b080', 'aura'], ramen: ['heart', '#ffb05a', 'aura'], ryuchi: ['snake', '#b0d07a', 'hand'], shikkotsu: ['heart', '#8ff0d0', 'aura'],
   transform: ['star', '#ffd84a', 'beam'], gain: ['star', '#8ee07a', 'aura'], fizz: ['smoke', '#a89a88', 'aura'], crush: ['cross', '#ffb45c', 'aura'], uchiha: ['fan', '#ff6a5a', 'aura'], mist: ['smoke', '#dfeaf0', 'aura'], valley: ['wave', '#7fd0e0', 'drop'],
