@@ -24,9 +24,9 @@ function margin(g, s, i, C) {
   return (id === 'summit' ? a - b : 4 * (a - b)) + 0.25 * d;
 }
 function score(g, i, slot) {
-  if (g.over) return g.winner === i ? 10 : g.winner === -1 ? 0 : -10;
   const C = E.compute(g), left = g.last - g.turn, P = g.p[i]; let v = 0;
   for (const s of [0, 1, 2]) v += Math.tanh(margin(g, s, i, C) / (4 + 2.5 * left));
+  if (g.over) return v + (g.winner === i ? 2 : g.winner === -1 ? 0 : -2);   // the opponent plays too, so a bigger lead is still worth having
   const pays = [...P.hand, ...P.deck].map(c => c.id);
   if (pays.includes('orochimaru') && P.pile.length) v += 0.03 * Math.max(...P.pile.map(c => c.mod + 5));
   if (P.hand.some(c => c.id === 'kimimaro2')) v += 0.15;
