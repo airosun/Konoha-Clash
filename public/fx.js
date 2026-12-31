@@ -171,7 +171,7 @@ function fxAfter(s, was, prev, cardOf) {
       to ? { transform: `translate(calc(-50% + ${to.x - from.x}px), calc(-50% + ${to.y - from.y}px)) scale(.05) rotate(200deg)`, opacity: .4 } : { transform: `translate(-50%, calc(-50% + ${y + 60}px)) scale(.9) rotate(24deg)`, opacity: 0, filter: 'grayscale(1) brightness(.4)' }], { duration: 950 }, from);
   }
   if (s.kind === 'flip') {
-    const u = s.hot[0], e = slotOf(u), d = s.view.stages.flatMap(t => [...t.me, ...t.foe]).find(c => c.u === u); if (e) { const p = mid(e.getBoundingClientRect()); e.firstElementChild.animate([{ transform: 'perspective(500px) translateY(-26px) rotateY(180deg) scale(1.25)' }, { transform: 'perspective(500px) translateY(-20px) rotateY(0) scale(1.25)', offset: .6 }, { transform: 'none' }], { duration: 480, easing: 'ease-out' }); ring(p, '#fff', 1.1, 400); }
+    const u = s.hot[0], e = slotOf(u), d = s.view.stages.flatMap(t => [...t.me, ...t.foe]).find(c => c.u === u); if (e) { const p = mid(e.getBoundingClientRect()); e.firstElementChild.animate([{ transform: 'perspective(500px) translateY(-26px) rotateY(90deg) scale(1.25)' }, { transform: 'perspective(500px) translateY(-20px) rotateY(0) scale(1.25)', offset: .6 }, { transform: 'none' }], { duration: 480, easing: 'ease-out' }); ring(p, '#fff', 1.1, 400); }
     const kw = d && cardOf.def(d.i).kw, y = d && FX[d.i];
     if (e && y && !['reveal', 'ongoing', 'genjutsu', 'activate'].includes(kw)) { const p = mid(e.getBoundingClientRect()); setTimeout(() => { if (y[2] === 'slash') slash(p, y[1]); else pop(y[0], y[1], p, 66); if (y[2] === 'quake') floor(); sparks(p, y[1]); }, 400); }
     return;

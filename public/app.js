@@ -53,6 +53,8 @@ function cardPop(id, o = {}, actions = '', from = null) {
   const f = e.querySelector('.flipper'), r = f.getBoundingClientRect(), q = from && from.getBoundingClientRect();
   f.classList.add('back-up');
   if (!calm.matches) f.animate([{ transform: q ? `perspective(1100px) translate(${q.left + q.width / 2 - r.left - r.width / 2}px, ${q.top + q.height / 2 - r.top - r.height / 2}px) scale(${q.width / r.width}) rotateY(0)` : 'perspective(1100px) scale(.3) rotateY(0)' }, { transform: 'perspective(1100px) scale(1.04) rotateY(0)', offset: .32 }, { transform: 'perspective(1100px) scale(1.04) rotateY(20deg)', offset: .45 }, { transform: 'perspective(1100px) scale(1) rotateY(540deg)' }], { duration: 950, easing: 'ease-in-out' });
+  // swap the sides at 90, 270 and 450 degrees of that spin
+  if (!calm.matches) { const cut = [90, 270, 450].map(d => .45 + .55 * (d - 20) / 520), swap = v => [{ opacity: v }, ...cut.flatMap((offset, k) => [{ opacity: k % 2 ? 1 - v : v, offset }, { opacity: k % 2 ? v : 1 - v, offset }]), { opacity: 1 - v }]; [['.front', 1], ['.rear', 0]].forEach(([q, v]) => f.querySelector(q).animate(swap(v), { duration: 950, easing: 'ease-in-out' })); }
   e.querySelector('.btns .btn:not([disabled])').focus({ preventScroll: true });
 }
 function help() {
